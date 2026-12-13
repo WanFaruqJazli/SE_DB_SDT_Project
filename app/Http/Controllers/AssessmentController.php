@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Carbon\Carbon;
 use App\Models\Question;
 use App\Models\ChildProfile;
 use App\Models\ParentProfile;
@@ -24,19 +25,27 @@ class AssessmentController extends Controller
             abort(403, 'Unauthorized access. Please log in to continue.');
         }
 
-        $userId = $user->user_id ?? $user->id;
+        $username = $user->username ?? null;
+        $userId = $user->user_id ?? $user->id ?? $username;
         $parentId = null;
 
-        if (Schema::hasTable('parent_profiles')) {
-            $parent = ParentProfile::where('user_id', $userId)->first();
+        if (Schema::hasTable('parents')) {
+            $query = DB::table('parents');
+            if ($username && Schema::hasColumn('parents', 'username')) {
+                $query->where('username', $username);
+            } elseif (Schema::hasColumn('parents', 'user_id')) {
+                $query->where('user_id', $userId);
+            }
+            $parent = $query->first();
             $parentId = $parent?->parent_id ?? $parent?->id;
-        } elseif (Schema::hasTable('parent_profile')) {
-            $parent = DB::table('parent_profile')->where('user_id', $userId)->first();
+        } elseif (Schema::hasTable('parent_profiles')) {
+            $parent = ParentProfile::where('user_id', $userId)->first();
             $parentId = $parent?->parent_id ?? $parent?->id;
         }
 
         return [
             'user_id' => $userId,
+            'username' => $username,
             'parent_id' => $parentId,
         ];
     }
@@ -49,7 +58,7 @@ class AssessmentController extends Controller
         $ctx = $this->getAuthenticatedParentContext();
         $query = ChildProfile::query();
 
-        if (Schema::hasColumn('child_profiles', 'parent_id') && $ctx['parent_id']) {
+        if (Schema::hasColumn('child_profiles', 'parent_id') && $ctx['parent_id'] !== null) {
             $query->where('parent_id', $ctx['parent_id']);
         } elseif (Schema::hasColumn('child_profiles', 'user_id')) {
             $query->where('user_id', $ctx['user_id']);
@@ -65,12 +74,17 @@ class AssessmentController extends Controller
     {
         $cid = $child->child_id ?? $child->id;
         $child->id_val = $cid;
-        $child->full_name = $child->full_name
+        $child->full_name = $child->c_name
+            ?? $child->full_name
             ?? $child->child_name
             ?? $child->name
             ?? trim(($child->first_name ?? '') . ' ' . ($child->last_name ?? ''))
             ?: ('Child #' . $cid);
-        $child->age_months = $child->age_months ?? $child->age ?? null;
+
+        $dob = $child->date_of_birth ?? $child->dob ?? $child->birth_date ?? null;
+        $child->age_months = $child->age_months
+            ?? $child->age
+            ?? ($dob ? (int) Carbon::parse($dob)->diffInMonths(now()) : null);
 
         return $child;
     }
@@ -134,9 +148,14 @@ class AssessmentController extends Controller
      */
     public function saveDraft(Request $request, $child_id)
     {
+        $validated = $request->validate([
+            'answers' => ['nullable', 'array'],
+            'answers.*' => ['nullable', 'in:yes,no'],
+        ]);
+
         $ctx = $this->getAuthenticatedParentContext();
         $child = $this->findOwnedChild($child_id);
-        $answers = $request->input('answers', []);
+        $answers = $validated['answers'] ?? [];
         $draftKey = "mchat_draft_{$ctx['user_id']}_{$child->id_val}";
 
         session([$draftKey => $answers]);
@@ -158,10 +177,15 @@ class AssessmentController extends Controller
      */
     public function store(Request $request, $child_id)
     {
+        $validated = $request->validate([
+            'answers' => ['nullable', 'array'],
+            'answers.*' => ['nullable', 'in:yes,no'],
+        ]);
+
         $ctx = $this->getAuthenticatedParentContext();
         $child = $this->findOwnedChild($child_id);
         $questions = Question::orderBy('question_order')->get();
-        $answers = $request->input('answers', []);
+        $answers = $validated['answers'] ?? [];
         $draftKey = "mchat_draft_{$ctx['user_id']}_{$child->id_val}";
         $missing = [];
 

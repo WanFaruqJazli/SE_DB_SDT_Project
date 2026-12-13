@@ -12,10 +12,17 @@ class ReferralRecommendation extends Model
 
     protected $fillable = [
         'assessment_id',
-        'admin_id',
-        'risk_category',
         'follow_up_action',
-        'referral_status',
+        'recommendation_text',
+        'recommendation',
+        'risk_category',
         'date_issued',
+        'status',
+        'created_at',
     ];
+
+    public function assessment()
+    {
+        return $this->belongsTo(ScreeningAssessment::class, 'assessment_id', 'assessment_id');
+    }
 }
