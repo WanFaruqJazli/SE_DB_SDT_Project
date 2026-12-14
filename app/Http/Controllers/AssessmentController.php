@@ -246,6 +246,9 @@ class AssessmentController extends Controller
         if (Schema::hasColumn('screening_assessments', 'status')) {
             $assessment->status = 'Completed';
         }
+        if (Schema::hasColumn('screening_assessments', 'assessment_status')) {
+            $assessment->assessment_status = 'completed';
+        }
         if (Schema::hasColumn('screening_assessments', 'responses')) {
             $assessment->responses = json_encode($answers);
         }
