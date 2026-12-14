@@ -92,3 +92,4 @@ Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(func
 });
 
 require __DIR__.'/report.php';
+require __DIR__.'/communication.php';
