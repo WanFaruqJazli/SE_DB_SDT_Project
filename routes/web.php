@@ -91,3 +91,4 @@ Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(func
     Route::get('/history', [AssessmentController::class, 'history'])->name('history');
 });
 
+require __DIR__.'/report.php';
