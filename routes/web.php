@@ -1,11 +1,83 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Auth;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+//P001 - Regustration Module
+use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\ChildProfileController;
+
 use App\Http\Controllers\AssessmentController;
+
+// Home Route
+Route::get('/', function () {
+    if (Auth::check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return redirect()->route('login');
+});
+
+// Dashboard Route
+Route::get('/dashboard', function () {
+    return view('dashboard');
+})->middleware('auth')->name('dashboard');
+
+// =========================================================================
+// MODULE P001: REGISTRATION (AIN)
+// =========================================================================
+
+// P001: Registration Routes
+Route::get('/register/parent', [RegistrationController::class, 'showParentForm'])
+    ->name('register.parent');
+
+Route::post('/register/parent', [RegistrationController::class, 'storeParent'])
+    ->name('register.parent.store');
+
+Route::get('/register/admin', [RegistrationController::class, 'showAdminForm'])
+    ->name('register.admin');
+
+Route::post('/register/admin', [RegistrationController::class, 'storeAdmin'])
+    ->name('register.admin.store');
+
+// P001: Authentication Routes
+Route::get('/login', [AuthController::class, 'showLoginForm'])
+    ->name('login');
+
+Route::post('/login', [AuthController::class, 'login'])
+    ->name('login.submit');
+
+Route::post('/logout', [AuthController::class, 'logout'])
+    ->middleware('auth')
+    ->name('logout');
+
+
+// P001: Password Reset Routes
+Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])
+    ->name('password.request');
+
+Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'])
+    ->name('password.email');
+
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])
+    ->name('password.reset');
+
+Route::post('/reset-password', [PasswordResetController::class, 'resetPassword'])
+    ->name('password.update');
+
+
+// P001: Manage Child Profile
+Route::middleware(['auth'])->prefix('children')->name('children.')->group(function () {
+    Route::get('/', [ChildProfileController::class, 'index'])->name('index');
+    Route::get('/create', [ChildProfileController::class, 'create'])->name('create');
+    Route::post('/', [ChildProfileController::class, 'store'])->name('store');
+    Route::get('/{id}', [ChildProfileController::class, 'show'])->name('show');
+    Route::get('/{id}/edit', [ChildProfileController::class, 'edit'])->name('edit');
+    Route::put('/{id}', [ChildProfileController::class, 'update'])->name('update');
+});
+
 
 // =========================================================================
 // MODULE P002: M-CHAT-R SCREENING (WAN FARUQ JAZLI)

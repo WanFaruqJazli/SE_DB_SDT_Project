@@ -1,0 +1,8 @@
+resources/views/auth/login.blade.php:38: trailing whitespace.
+[32m+[m[41m    [m
+resources/views/auth/register-admin.blade.php:69: trailing whitespace.
+[32m+[m[41m    [m
+resources/views/children/edit.blade.php:57: new blank line at EOF.
+resources/views/dashboard.blade.php:16: trailing whitespace.
+[32m+[m[41m    [m
+resources/views/dashboard.blade.php:40: new blank line at EOF.
