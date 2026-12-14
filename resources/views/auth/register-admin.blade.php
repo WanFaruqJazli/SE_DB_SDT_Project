@@ -3,74 +3,150 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NGO Admin Registration</title>
+    <title>NGO Admin Registration | AWARE</title>
+
+    <link rel="stylesheet" href="{{ asset('css/p001.css') }}">
 </head>
-<body>
 
-    <h1>NGO Admin Registration</h1>
-    <p>Create an account for NGO administration access.</p>
+<body class="p001-module p001-registration-page">
 
-    {{-- Display validation errors --}}
-    @if ($errors->any())
-        <ul>
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    @endif
+    <div class="p001-registration-container">
 
-    <form action="{{ route('register.admin.store') }}" method="POST">
-        @csrf
+        <header class="p001-registration-header">
 
-        <h3>Account Information</h3>
+            <a href="{{ route('login') }}" class="p001-back-link">
+                &larr; Back to Login
+            </a>
 
-        <label>Username</label>
-        <input type="text" name="username" value="{{ old('username') }}" required>
+            <p class="p001-brand-label">AWARE SYSTEM</p>
 
-        <br><br>
+            <h1>NGO Admin Registration</h1>
 
-        <label>Full Name</label>
-        <input type="text" name="name" value="{{ old('name') }}" required>
+            <p class="p001-registration-subtitle">
+                Create an account for NGO administration access.
+            </p>
 
-        <br><br>
+        </header>
 
-        <label>Email</label>
-        <input type="email" name="email" value="{{ old('email') }}" required>
+        <main class="p001-registration-card">
 
-        <br><br>
+            @if ($errors->any())
+                <div class="p001-registration-error">
+                    <strong>Please check the following errors:</strong>
 
-        <label>Password</label>
-        <input type="password" name="password" required>
+                    <ul>
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
-        <br><br>
+            <form action="{{ route('register.admin.store') }}" method="POST">
+                @csrf
 
-        <label>Confirm Password</label>
-        <input type="password" name="password_confirmation" required>
+                <section class="p001-form-section">
 
-        <h3>NGO Admin Information</h3>
+                    <div class="p001-section-heading">
+                        <h2>Account Information</h2>
+                        <p>Enter your account details.</p>
+                    </div>
 
-        <label>Admin Position</label>
-        <input type="text" name="admin_position" value="{{ old('admin_position') }}" required>
+                    <div class="p001-form-grid">
 
-        <br><br>
+                        <div class="p001-form-group">
+                            <label for="username">Username</label>
+                            <input type="text" id="username" name="username"
+                                value="{{ old('username') }}"
+                                placeholder="Enter username" required>
+                        </div>
 
-        <label>Department</label>
-        <input type="text" name="department" value="{{ old('department') }}" required>
+                        <div class="p001-form-group">
+                            <label for="name">Full Name</label>
+                            <input type="text" id="name" name="name"
+                                value="{{ old('name') }}"
+                                placeholder="Enter full name" required>
+                        </div>
 
-        <br><br>
+                        <div class="p001-form-group p001-full-width">
+                            <label for="email">Email Address</label>
+                            <input type="email" id="email" name="email"
+                                value="{{ old('email') }}"
+                                placeholder="Enter email address" required>
+                        </div>
 
-        <label>Office Phone</label>
-        <input type="text" name="office_phone" value="{{ old('office_phone') }}" required>
+                        <div class="p001-form-group">
+                            <label for="password">Password</label>
+                            <input type="password" id="password" name="password"
+                                placeholder="Enter password" required>
+                        </div>
 
-        <br><br>
+                        <div class="p001-form-group">
+                            <label for="password_confirmation">Confirm Password</label>
+                            <input type="password" id="password_confirmation"
+                                name="password_confirmation"
+                                placeholder="Confirm password" required>
+                        </div>
 
-        <button type="submit">Register</button>
-    </form>
-    
-    <p>
-        Already have an account?
-        <a href="{{ route('login') }}">Login here</a>
-    </p>
+                    </div>
+
+                </section>
+
+                <section class="p001-form-section">
+
+                    <div class="p001-section-heading">
+                        <h2>NGO Admin Information</h2>
+                        <p>Provide your administrative and department details.</p>
+                    </div>
+
+                    <div class="p001-form-grid">
+
+                        <div class="p001-form-group">
+                            <label for="admin_position">Admin Position</label>
+                            <input type="text" id="admin_position"
+                                name="admin_position"
+                                value="{{ old('admin_position') }}"
+                                placeholder="Enter admin position" required>
+                        </div>
+
+                        <div class="p001-form-group">
+                            <label for="department">Department</label>
+                            <input type="text" id="department"
+                                name="department"
+                                value="{{ old('department') }}"
+                                placeholder="Enter department" required>
+                        </div>
+
+                        <div class="p001-form-group p001-full-width">
+                            <label for="office_phone">Office Phone</label>
+                            <input type="text" id="office_phone"
+                                name="office_phone"
+                                value="{{ old('office_phone') }}"
+                                placeholder="Enter office phone number" required>
+                        </div>
+
+                    </div>
+
+                </section>
+
+                <button type="submit" class="p001-register-button">
+                    Create Account
+                </button>
+
+            </form>
+
+            <p class="p001-existing-account">
+                Already have an account?
+                <a href="{{ route('login') }}">Login here</a>
+            </p>
+
+        </main>
+
+        <footer class="p001-registration-footer">
+            AWARE - Autism Early Screening Support System
+        </footer>
+
+    </div>
 
 </body>
 </html>

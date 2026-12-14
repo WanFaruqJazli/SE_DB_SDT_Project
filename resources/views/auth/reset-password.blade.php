@@ -3,45 +3,120 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reset Password</title>
+    <title>Reset Password | AWARE</title>
+
+    <link rel="stylesheet" href="{{ asset('css/p001.css') }}">
 </head>
-<body>
 
-    <h1>Reset Password</h1>
+<body class="p001-module p001-auth-page">
 
-    <p>Enter your new password below.</p>
+    <main class="p001-auth-container">
 
-    @if ($errors->any())
-        <ul>
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    @endif
+        <!-- LEFT PANEL: SYSTEM BRANDING -->
+        <section class="p001-auth-brand">
+            <p class="p001-brand-small">EXCELLENCE SYNERGY RESOURCES</p>
 
-    <form action="{{ route('password.update') }}" method="POST">
-        @csrf
+            <h1>AWARE</h1>
 
-        <input type="hidden" name="token" value="{{ $token }}">
+            <p>
+                Autism Early Screening Support System
+            </p>
 
-        <label>Email Address</label>
-        <input type="email" name="email"
-               value="{{ $email }}" required readonly>
+            <p>
+                Secure your account with a new password.
+            </p>
+        </section>
 
-        <br><br>
+        <!-- RIGHT PANEL: RESET PASSWORD FORM -->
+        <section class="p001-auth-content">
 
-        <label>New Password</label>
-        <input type="password" name="password" required>
+            <div class="p001-login-box">
 
-        <br><br>
+                <h2>Reset Password</h2>
 
-        <label>Confirm New Password</label>
-        <input type="password" name="password_confirmation" required>
+                <p class="p001-login-subtitle">
+                    Enter your new password below.
+                </p>
 
-        <br><br>
+                <!-- Validation Errors -->
+                @if ($errors->any())
+                    <div class="p001-login-error">
+                        @foreach ($errors->all() as $error)
+                            <p>{{ $error }}</p>
+                        @endforeach
+                    </div>
+                @endif
 
-        <button type="submit">Reset Password</button>
-    </form>
+                <form action="{{ route('password.update') }}"
+                      method="POST"
+                      class="p001-login-form">
+
+                    @csrf
+
+                    <input type="hidden" name="token" value="{{ $token }}">
+
+                    <!-- Email Address -->
+                    <div class="p001-login-field">
+                        <label for="email">Email Address</label>
+
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            value="{{ $email }}"
+                            readonly
+                            required
+                        >
+                    </div>
+
+                    <!-- New Password -->
+                    <div class="p001-login-field">
+                        <label for="password">New Password</label>
+
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Enter new password"
+                            required
+                        >
+                    </div>
+
+                    <!-- Confirm Password -->
+                    <div class="p001-login-field">
+                        <label for="password_confirmation">
+                            Confirm New Password
+                        </label>
+
+                        <input
+                            type="password"
+                            id="password_confirmation"
+                            name="password_confirmation"
+                            placeholder="Re-enter new password"
+                            required
+                        >
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" class="p001-login-button">
+                        Reset Password
+                    </button>
+
+                </form>
+
+                <div class="p001-login-divider">
+                    <span>Remember your password?</span>
+                </div>
+
+                <p class="p001-register-text">
+                    <a href="{{ route('login') }}">Back to Login</a>
+                </p>
+
+            </div>
+
+        </section>
+
+    </main>
 
 </body>
 </html>
