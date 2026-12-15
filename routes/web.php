@@ -92,7 +92,6 @@ Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(func
     Route::get('/result/{assessment_id}', [AssessmentController::class, 'result'])->name('result');
     Route::get('/history', [AssessmentController::class, 'history'])->name('history');
 });
-
 // =========================================================================
 // MODULE P003: NOTIFICATION MODULE (FARAH ADILAH BINTI AZMAN)
 // =========================================================================
@@ -107,20 +106,17 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/notifications', [NotificationController::class, 'store'])
         ->name('notifications.store');
 
-    Route::get('/notifications/sent', [NotificationController::class, 'sent'])
-        ->name('notifications.sent');
-
     Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead'])
         ->name('notifications.markAllRead');
 
-    Route::patch('/notifications/preferences', [NotificationController::class, 'preferences'])
-        ->name('notifications.preferences');
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'read'])
+        ->name('notifications.read');
 
-    Route::get('/notifications/{recipient}', [NotificationController::class, 'show'])
+    Route::get('/notifications/{id}', [NotificationController::class, 'show'])
         ->name('notifications.show');
 
-    Route::patch('/notifications/{recipient}', [NotificationController::class, 'update'])
-        ->name('notifications.update');
+    Route::delete('/notifications/{id}', [NotificationController::class, 'destroy'])
+        ->name('notifications.destroy');
 });
 
 // =========================================================================

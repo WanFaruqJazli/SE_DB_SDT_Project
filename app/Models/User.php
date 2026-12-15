@@ -59,4 +59,16 @@ class User extends Authenticatable
             'u_password' => 'hashed',
         ];
     }
+
+    // Link user_accounts (username) to notification_recipients (username)
+    public function notificationRecipients()
+    {
+        return $this->hasMany(NotificationRecipient::class, 'username', 'username');
+    }
+
+    // Helper for NGO Admin checks
+    public function getIsAdminAttribute(): bool
+    {
+        return ($this->u_role ?? '') === 'admin';
+    }
 }

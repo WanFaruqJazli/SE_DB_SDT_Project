@@ -12,6 +12,7 @@ use App\Models\ChildProfile;
 use App\Models\ParentProfile;
 use App\Models\ScreeningAssessment;
 use App\Models\ReferralRecommendation;
+use App\Services\NotificationDispatcher;
 
 class AssessmentController extends Controller
 {
@@ -284,7 +285,26 @@ class AssessmentController extends Controller
 
         $rec->save();
 
-        return redirect()->route('screening.result', $assessmentId);
+        // Dispatch Parent & NGO Admin Notifications (SD006 & SD007)
+        NotificationDispatcher::dispatchForScreening(
+            $request->user(),
+            (int) $assessmentId,
+            (string) $child->full_name,
+            (int) $score,
+            (string) $riskLevel
+        );
+
+        $isHighRisk = str_contains(strtolower($riskLevel), 'high');
+
+        return redirect()
+            ->route('screening.result', $assessmentId)
+            ->with('toast_alert', [
+                'type'    => $isHighRisk ? 'high' : 'info',
+                'title'   => $isHighRisk ? 'High-Risk Screening Alert' : 'Screening Completed',
+                'message' => $isHighRisk
+                    ? "{$child->full_name} scored {$score}/20 (High Risk). A notification has been added to your inbox and sent to ESR NGO Admins."
+                    : "{$child->full_name}'s screening result ({$riskLevel}) is ready and saved to your Notifications.",
+            ]);
     }
 
     /**
