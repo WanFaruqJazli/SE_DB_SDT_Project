@@ -2,172 +2,109 @@
 
 namespace App\Http\Controllers;
 
-use App\DataAccess\NotificationDA;
-use App\Models\Notification;
-use App\Models\UserAccount;
+use App\Http\Requests\StoreNotificationRequest;
+use App\Http\Requests\UpdateNotificationRequest;
+use App\Models\NotificationRecipient;
+use App\Models\ScreeningAssessment;
+use App\Models\User;
+use App\Services\NotificationWriter;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 
 class NotificationController extends Controller
 {
-    private $dataAccess;
-
-    public function __construct(NotificationDA $dataAccess)
-    {
-        $this->dataAccess = $dataAccess;
-    }
-
-    private function account(): UserAccount
-    {
-        $username = Auth::user()?->username;
-        abort_unless($username, 403);
-        $account = UserAccount::where('username', $username)->where('u_acc_status', 'active')->first();
-        abort_unless($account && in_array($account->u_role, ['parent', 'ngo_admin']), 403);
-        return $account;
-    }
-
-    private function inbox()
-    {
-        return $this->dataAccess->retrieveNotifications($this->dataAccess->recipient($this->account())->recipient_id);
-    }
-
-    private function dashboardData(): array
-    {
-        $query = $this->inbox();
-        return [
-            'total' => (clone $query)->count(),
-            'unread' => (clone $query)->where('n_status', 'unread')->count(),
-            'reminders' => (clone $query)->whereIn('n_type', Notification::REMINDERS)->count(),
-            'highRisk' => (clone $query)->where('n_type', 'High-Risk Case Alert')->count(),
-            'isAdmin' => $this->account()->u_role === 'ngo_admin',
-        ];
-    }
-
     public function index(Request $request)
     {
+        $user = $request->user();
+        $inbox = $user->notificationRecipients()->whereNull('archived_at');
+        $counts = [
+            'all' => (clone $inbox)->count(),
+            'unread' => (clone $inbox)->whereNull('read_at')->count(),
+            'reminders' => (clone $inbox)->whereHas('notification', fn ($q) => $q->where('type', 'reminder'))->count(),
+            'alerts' => (clone $inbox)->whereHas('notification', fn ($q) => $q->where('type', 'alert'))->count(),
+        ];
         $filter = $request->query('filter', 'all');
-        if (!in_array($filter, ['all', 'unread', 'reminders', 'results', 'alerts'], true)) {
+        if (! in_array($filter, ['all','unread','reminder','screening_result','alert','follow_up','history'], true)) {
             $filter = 'all';
         }
-        $search = $request->validate(['search' => 'nullable|string|max:100'])['search'] ?? '';
-        $query = $this->inbox();
+        $search = trim((string) $request->query('q', ''));
+        $query = $user->notificationRecipients()->with('notification');
+        if ($filter === 'history') {
+            $query->whereNotNull('archived_at');
+        } else {
+            $query->whereNull('archived_at');
+        }
         if ($filter === 'unread') {
-            $query->where('n_status', 'unread');
-        } elseif ($filter === 'reminders') {
-            $query->whereIn('n_type', Notification::REMINDERS);
-        } elseif ($filter === 'results') {
-            $query->whereIn('n_type', Notification::RESULTS);
-        } elseif ($filter === 'alerts') {
-            if ($this->account()->u_role === 'ngo_admin') {
-                $query->where('n_type', 'High-Risk Case Alert');
-            } else {
-                $query->whereIn('n_type', Notification::ALERTS);
-            }
+            $query->whereNull('read_at');
+        } elseif (in_array($filter, ['reminder','screening_result','alert','follow_up'], true)) {
+            $query->whereHas('notification', fn ($q) => $q->where('type', $filter));
         }
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('n_type', 'like', '%' . $search . '%')->orWhere('n_message', 'like', '%' . $search . '%');
-            });
+            $query->whereHas('notification', fn ($q) => $q->where('title', 'like', '%'.$search.'%')->orWhere('message', 'like', '%'.$search.'%'));
         }
-        $notifications = $query->orderByDesc('n_date')->orderByDesc('n_time')->orderByDesc('notification_id')->paginate(20)->withQueryString();
-        // Both roles have their own view, but use the same inbox and database.
-        $data = array_merge($this->dashboardData(), compact('notifications', 'filter', 'search'));
-        if ($data['isAdmin']) {
-            return view('notifications.ngo.index', $data);
+        $recipients = $query->latest('id')->paginate(10)->withQueryString();
+        return view('notifications.index', compact('recipients', 'counts', 'filter', 'search'));
+    }
+
+    public function show(NotificationRecipient $recipient)
+    {
+        Gate::authorize('view', $recipient);
+        return view('notifications.show', ['recipient' => $recipient->load('notification.assessment.child.parent', 'notification.sender')]);
+    }
+
+    public function update(UpdateNotificationRequest $request, NotificationRecipient $recipient)
+    {
+        switch ($request->validated('action')) {
+            case 'read': $recipient->update(['read_at' => now()]); break;
+            case 'unread': $recipient->update(['read_at' => null]); break;
+            case 'archive': $recipient->update(['archived_at' => now()]); break;
+            case 'restore': $recipient->update(['archived_at' => null]); break;
         }
-        return view('notifications.index', $data);
+        return back()->with('status', 'Notification updated.');
     }
 
-    // PATCH: opening a notification also marks it as read.
-    public function markAsRead($id)
+    public function markAllRead(Request $request)
     {
-        $notification = $this->inbox()->whereKey($id)->firstOrFail();
-        $this->dataAccess->updateNotification($notification, 'read');
-        return redirect()->route('notifications.show', $id);
+        $request->user()->notificationRecipients()->whereNull('archived_at')->whereNull('read_at')->update(['read_at' => now()]);
+        return back()->with('status', 'All inbox notifications marked as read.');
     }
 
-    public function show($id)
+    public function create(Request $request)
     {
-        $notification = $this->inbox()->whereKey($id)->firstOrFail();
-        $data = array_merge($this->dashboardData(), compact('notification'));
-        if ($data['isAdmin']) {
-            return view('notifications.ngo.show', $data);
+        abort_unless($request->user()->is_admin, 403);
+        $assessment = $request->filled('assessment') ? ScreeningAssessment::with('child')->findOrFail($request->query('assessment')) : null;
+        $parents = User::where('is_admin', false)->orderBy('name')->get();
+        return view('notifications.create', compact('parents', 'assessment'));
+    }
+
+    public function store(StoreNotificationRequest $request, NotificationWriter $writer)
+    {
+        $data = $request->validated();
+        $assessment = isset($data['assessment_id']) ? ScreeningAssessment::with('child')->findOrFail($data['assessment_id']) : null;
+        if ($assessment && $assessment->child->user_id !== (int) $data['user_id']) {
+            throw ValidationException::withMessages(['user_id' => 'Select the parent who owns this assessment.']);
         }
-        return view('notifications.show', $data);
+        $writer->save([
+            'sender_id' => $request->user()->id,
+            'screening_assessment_id' => $assessment?->id,
+            'type' => 'follow_up', 'title' => $data['title'], 'message' => $data['message'],
+        ], [(int) $data['user_id']]);
+        return to_route('notifications.index')->with('status', 'Follow-up notification sent to the selected parent.');
     }
 
-    // P004 navigation preview only. Replace this route with the report module later.
-    public function reportDashboard(Request $request)
+    public function sent(Request $request)
     {
-        abort_unless($this->account()->u_role === 'ngo_admin', 403);
-        $notification = null;
-        $data = $request->validate(['alert' => 'nullable|integer']);
-        if (!empty($data['alert'])) {
-            // Never allow an NGO admin to open another recipient's alert.
-            $notification = $this->inbox()
-                ->where('n_type', 'High-Risk Case Alert')
-                ->whereKey($data['alert'])->firstOrFail();
-        }
-        return view('notifications.ngo.report-preview', compact('notification'));
+        abort_unless($request->user()->is_admin, 403);
+        $sent = \App\Models\Notification::where('sender_id', $request->user()->id)->with('recipients.user')->latest('id')->paginate(10);
+        return view('notifications.sent', compact('sent'));
     }
 
-    public function markAllAsRead()
+    public function preferences(Request $request)
     {
-        $this->inbox()->where('n_status', 'unread')->update(['n_status' => 'read']);
-        return redirect()->route('notifications.index')->with('success', 'All notifications marked as read.');
-    }
-
-    public function destroy($id)
-    {
-        $notification = $this->inbox()->whereKey($id)->firstOrFail();
-        $this->dataAccess->deleteNotification($notification);
-        return redirect()->route('notifications.index')->with('success', 'Notification deleted.');
-    }
-
-    // NGO staff may contact parents of children assigned to their own account.
-    private function eligibleAssessments()
-    {
-        $account = $this->account();
-        abort_unless($account->u_role === 'ngo_admin', 403);
-        return DB::table('screening_assessments as s')
-            ->join('child_profiles as c', 'c.child_id', '=', 's.child_id')
-            ->join('ngo_admins as a', 'a.admin_id', '=', 'c.admin_id')
-            ->join('parents as p', 'p.parent_id', '=', 'c.parent_id')
-            ->join('user_accounts as u', 'u.username', '=', 'p.username')
-            ->where('a.username', $account->username)
-            ->where('u.u_acc_status', 'active')->where('u.u_role', 'parent')
-            ->whereNotNull('s.date_completed')
-            ->whereIn('s.risk_level', ['Medium Risk', 'High Risk'])
-            ->whereNotExists(function ($q) {
-                $q->selectRaw('1')->from('screening_assessments as newer')
-                    ->whereColumn('newer.child_id', 's.child_id')->whereNotNull('newer.risk_level')
-                    ->where(function ($latest) {
-                        $latest->whereColumn('newer.date_completed', '>', 's.date_completed')
-                            ->orWhere(function ($sameDay) {
-                                $sameDay->whereColumn('newer.date_completed', 's.date_completed')
-                                    ->whereColumn('newer.assessment_id', '>', 's.assessment_id');
-                            });
-                    });
-            });
-    }
-
-    public function create()
-    {
-        $assessments = $this->eligibleAssessments()->select('s.assessment_id', 's.risk_level', 'c.c_name', 'u.u_name')->orderBy('c.c_name')->get();
-        return view('notifications.create', array_merge($this->dashboardData(), compact('assessments')));
-    }
-
-    public function store(Request $request)
-    {
-        abort_unless($this->account()->u_role === 'ngo_admin', 403);
-        $data = $request->validate(['assessment_id' => 'required|integer', 'message' => 'required|string|max:2000']);
-        $assessment = $this->eligibleAssessments()->where('s.assessment_id', $data['assessment_id'])
-            ->select('s.assessment_id', 'p.username', 'c.c_name')->first();
-        abort_unless($assessment, 404);
-        $parent = UserAccount::findOrFail($assessment->username);
-        $this->dataAccess->saveNotification($parent, 'Screening Follow-up Recommended',
-            'For ' . $assessment->c_name . ":\n\n" . $data['message'], $assessment->assessment_id);
-        return redirect()->route('notifications.index')->with('success', 'Recommendation sent to the selected parent.');
+        abort_if($request->user()->is_admin, 403);
+        $data = $request->validate(['reminders_enabled' => ['required', 'boolean']]);
+        $request->user()->forceFill($data)->save();
+        return back()->with('status', 'Reminder preference saved.');
     }
 }
