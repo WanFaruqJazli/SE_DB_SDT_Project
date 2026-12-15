@@ -12,13 +12,11 @@ class ReferralRecommendation extends Model
 
     protected $fillable = [
         'assessment_id',
-        'follow_up_action',
-        'recommendation_text',
-        'recommendation',
+        'admin_id',
         'risk_category',
+        'follow_up_action',
+        'referral_status',
         'date_issued',
-        'status',
-        'created_at',
     ];
 
     public function assessment()

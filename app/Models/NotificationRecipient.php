@@ -18,6 +18,6 @@ class NotificationRecipient extends Model
 
     public function userAccount()
     {
-        return $this->belongsTo(UserAccount::class, 'username', 'username');
+        return $this->belongsTo(User::class, 'username', 'username');
     }
 }

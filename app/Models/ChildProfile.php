@@ -2,28 +2,18 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ChildProfile extends Model
 {
-    // Database table
     protected $table = 'child_profiles';
-
-    // Primary key
     protected $primaryKey = 'child_id';
-
-    // Child ID is auto-incrementing
-    public $incrementing = true;
-
-    protected $keyType = 'int';
-
-    // Database table has no timestamps
     public $timestamps = false;
 
-    // Attributes allowed for mass assignment
     protected $fillable = [
         'parent_id',
+        'admin_id',
         'c_name',
         'date_of_birth',
         'ic_num',
@@ -31,21 +21,28 @@ class ChildProfile extends Model
         'medical_history',
     ];
 
-    // Automatically convert date_of_birth into a date object
-    protected function casts(): array
+    protected $casts = [
+        'date_of_birth' => 'date',
+    ];
+
+    // Accessor so $child->age_months works cleanly everywhere
+    public function getAgeMonthsAttribute(): ?int
     {
-        return [
-            'date_of_birth' => 'date',
-        ];
+        return $this->date_of_birth ? (int) Carbon::parse($this->date_of_birth)->diffInMonths(now()) : null;
     }
 
-    // Connect child profile to its parent
-    public function parent(): BelongsTo
+    public function parent()
     {
-        return $this->belongsTo(
-            ParentProfile::class,
-            'parent_id',
-            'parent_id'
-        );
+        return $this->belongsTo(ParentProfile::class, 'parent_id', 'parent_id');
+    }
+
+    public function assessments()
+    {
+        return $this->hasMany(ScreeningAssessment::class, 'child_id', 'child_id');
+    }
+
+    public function communicationBoard()
+    {
+        return $this->hasOne(CommunicationBoard::class, 'child_id', 'child_id');
     }
 }

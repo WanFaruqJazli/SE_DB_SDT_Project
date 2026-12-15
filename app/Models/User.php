@@ -12,21 +12,12 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
-    // Use user_accounts instead of Laravel's default users table
     protected $table = 'user_accounts';
-
-    // Username is the primary key
-    protected $primaryKey = 'username'; //PK
-
-    // Username is a string, not an auto-incrementing integer
+    protected $primaryKey = 'username';
     public $incrementing = false;
-
     protected $keyType = 'string';
-
-    // Database table has no created_at or updated_at
     public $timestamps = false;
 
-    // Allow account information to be mass assigned
     protected $fillable = [
         'username',
         'u_name',
@@ -36,18 +27,15 @@ class User extends Authenticatable
         'u_acc_status',
     ];
 
-    // Hide sensitive account information
     protected $hidden = [
         'u_password',
     ];
 
-    // Use u_password as Laravel's authentication password
     public function getAuthPasswordName(): string
     {
         return 'u_password';
     }
 
-    // Use u_email for password reset
     public function getEmailForPasswordReset(): string
     {
         return $this->u_email;
@@ -60,15 +48,24 @@ class User extends Authenticatable
         ];
     }
 
-    // Link user_accounts (username) to notification_recipients (username)
+    public function parentProfile()
+    {
+        return $this->hasOne(ParentProfile::class, 'username', 'username');
+    }
+
+    public function ngoAdmin()
+    {
+        return $this->hasOne(NGOAdmin::class, 'username', 'username');
+    }
+
     public function notificationRecipients()
     {
         return $this->hasMany(NotificationRecipient::class, 'username', 'username');
     }
 
-    // Helper for NGO Admin checks
+    // Fixed: DB enum uses 'ngo_admin'
     public function getIsAdminAttribute(): bool
     {
-        return ($this->u_role ?? '') === 'admin';
+        return in_array($this->u_role ?? '', ['ngo_admin', 'admin'], true);
     }
 }

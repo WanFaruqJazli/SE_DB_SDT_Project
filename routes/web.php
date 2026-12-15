@@ -3,6 +3,9 @@
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 
+// Dashboard
+use App\Http\Controllers\DashboardController;
+
 // P001 - Registration Module
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\AuthController;
@@ -25,9 +28,9 @@ Route::get('/', function () {
 });
 
 // Dashboard Route
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware('auth')->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware('auth')
+    ->name('dashboard');
 
 // =========================================================================
 // MODULE P001: REGISTRATION (AIN)
@@ -86,12 +89,13 @@ Route::middleware(['auth'])->prefix('children')->name('children.')->group(functi
 
 Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(function () {
     Route::get('/', [AssessmentController::class, 'selectChild'])->name('select');
-    Route::get('/child/{child_id}', [AssessmentController::class, 'create'])->name('create');
-    Route::post('/child/{child_id}/save-draft', [AssessmentController::class, 'saveDraft'])->name('save_draft');
-    Route::post('/child/{child_id}/submit', [AssessmentController::class, 'store'])->name('store');
-    Route::get('/result/{assessment_id}', [AssessmentController::class, 'result'])->name('result');
+    Route::get('/child/{child}', [AssessmentController::class, 'create'])->name('create');
+    Route::post('/child/{child}/save-draft', [AssessmentController::class, 'saveDraft'])->name('save_draft');
+    Route::post('/child/{child}/submit', [AssessmentController::class, 'store'])->name('store');
+    Route::get('/result/{assessment}', [AssessmentController::class, 'result'])->name('result');
     Route::get('/history', [AssessmentController::class, 'history'])->name('history');
 });
+
 // =========================================================================
 // MODULE P003: NOTIFICATION MODULE (FARAH ADILAH BINTI AZMAN)
 // =========================================================================

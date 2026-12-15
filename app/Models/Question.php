@@ -10,5 +10,9 @@ class Question extends Model
     protected $primaryKey = 'question_id';
     public $timestamps = false;
 
-    protected $fillable = ['question_text', 'question_order', 'expected_answer'];
+    protected $fillable = [
+        'question_text',
+        'question_order',
+        'expected_answer',
+    ];
 }

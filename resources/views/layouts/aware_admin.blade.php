@@ -71,9 +71,20 @@
 
     $dashboardUrl = Route::has('dashboard') ? route('dashboard') : url('/dashboard');
     $notificationsUrl = Route::has('notifications.index') ? route('notifications.index') : url('/notifications');
-    $profileUrl = Route::has('profile.show')
-        ? route('profile.show')
-        : (Route::has('profile.edit') ? route('profile.edit') : route('children.index'));
+
+    $unreadNotificationCount = 0;
+    if ($authUser) {
+        $navRecipient = \App\Models\NotificationRecipient::firstOrCreate(
+            ['username' => $authUser->username],
+            [
+                'r_name'        => $displayName,
+                'r_email'       => $authUser->u_email ?? ($authUser->username . '@aware.local'),
+                'date_received' => now()->toDateString(),
+                'time_received' => now()->toTimeString(),
+            ]
+        );
+        $unreadNotificationCount = $navRecipient->notifications()->where('n_status', 'unread')->count();
+    }
 @endphp
 
     <!-- Locked Left Sidebar (Aligned with NGO Admin Dashboard) -->
@@ -158,6 +169,11 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                     </svg>
                     <span>Notifications</span>
+                    @if ($unreadNotificationCount > 0)
+                        <span class="ml-auto inline-flex items-center justify-center rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold text-white shadow-sm">
+                            {{ $unreadNotificationCount }}
+                        </span>
+                    @endif
                 </a>
             </nav>
         </div>
@@ -188,19 +204,22 @@
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
                     </svg>
+                    @if ($unreadNotificationCount > 0)
+                        <span class="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow-sm">
+                            {{ $unreadNotificationCount }}
+                        </span>
+                    @endif
                 </a>
 
-                <a href="{{ $profileUrl }}"
-                   class="flex items-center gap-2.5 pl-3 border-l border-slate-200 hover:opacity-80 transition"
-                   title="View Profile">
+                <div class="flex items-center gap-2.5 pl-3 border-l border-slate-200 select-none">
                     <div class="w-9 h-9 rounded-full bg-teal-primary text-white font-bold text-xs flex items-center justify-center">
                         {{ $initials }}
                     </div>
                     <div class="text-xs leading-tight">
                         <div class="font-semibold text-slate-800">{{ $displayName }}</div>
-                        <div class="text-slate-500">{{ $admin->admin_position ?? 'NGO Administrator' }}</div>
+                        <div class="text-slate-500">NGO Administrator</div>
                     </div>
-                </a>
+                </div>
             </div>
         </header>
 

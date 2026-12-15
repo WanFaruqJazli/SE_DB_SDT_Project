@@ -12,12 +12,11 @@ class ScreeningAssessment extends Model
 
     protected $fillable = [
         'child_id',
+        'admin_id',
+        'date_completed',
         'total_score',
         'risk_level',
-        'date_completed',
-        'assessment_date',
-        'status',
-        'responses',
+        'assessment_status',
     ];
 
     public function child()
@@ -25,7 +24,12 @@ class ScreeningAssessment extends Model
         return $this->belongsTo(ChildProfile::class, 'child_id', 'child_id');
     }
 
-    public function recommendation()
+    public function answers()
+    {
+        return $this->hasMany(AssessmentAnswer::class, 'assessment_id', 'assessment_id');
+    }
+
+    public function referralRecommendation()
     {
         return $this->hasOne(ReferralRecommendation::class, 'assessment_id', 'assessment_id');
     }
