@@ -3,19 +3,17 @@
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 
-//P001 - Regustration Module
+// P001 - Registration Module
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\ChildProfileController;
 
+// P002 - M-CHAT-R Screening Module
 use App\Http\Controllers\AssessmentController;
-use App\Http\Controllers\AssessmentController;
-use App\Http\Controllers\NotificationController;
 
-Route::get('/', function () {
-    return redirect()->route('login');
-});
+// P003 - Notification Module
+use App\Http\Controllers\NotificationController;
 
 // Home Route
 Route::get('/', function () {
@@ -59,7 +57,6 @@ Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')
     ->name('logout');
 
-
 // P001: Password Reset Routes
 Route::get('/forgot-password', [PasswordResetController::class, 'showRequestForm'])
     ->name('password.request');
@@ -73,7 +70,6 @@ Route::get('/reset-password/{token}', [PasswordResetController::class, 'showRese
 Route::post('/reset-password', [PasswordResetController::class, 'resetPassword'])
     ->name('password.update');
 
-
 // P001: Manage Child Profile
 Route::middleware(['auth'])->prefix('children')->name('children.')->group(function () {
     Route::get('/', [ChildProfileController::class, 'index'])->name('index');
@@ -84,37 +80,24 @@ Route::middleware(['auth'])->prefix('children')->name('children.')->group(functi
     Route::put('/{id}', [ChildProfileController::class, 'update'])->name('update');
 });
 
-
 // =========================================================================
 // MODULE P002: M-CHAT-R SCREENING (WAN FARUQ JAZLI)
 // =========================================================================
 
 Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(function () {
-
     Route::get('/', [AssessmentController::class, 'selectChild'])->name('select');
-
     Route::get('/child/{child_id}', [AssessmentController::class, 'create'])->name('create');
-
     Route::post('/child/{child_id}/save-draft', [AssessmentController::class, 'saveDraft'])->name('save_draft');
-
     Route::post('/child/{child_id}/submit', [AssessmentController::class, 'store'])->name('store');
-
     Route::get('/result/{assessment_id}', [AssessmentController::class, 'result'])->name('result');
-
     Route::get('/history', [AssessmentController::class, 'history'])->name('history');
-
 });
 
-<<<<<<< HEAD
-require __DIR__.'/report.php';
-require __DIR__.'/communication.php';
-=======
 // =========================================================================
 // MODULE P003: NOTIFICATION MODULE (FARAH ADILAH BINTI AZMAN)
 // =========================================================================
 
 Route::middleware(['auth'])->group(function () {
-
     Route::get('/notifications', [NotificationController::class, 'index'])
         ->name('notifications.index');
 
@@ -138,6 +121,11 @@ Route::middleware(['auth'])->group(function () {
 
     Route::patch('/notifications/{recipient}', [NotificationController::class, 'update'])
         ->name('notifications.update');
-
 });
->>>>>>> origin/feature/notification-module
+
+// =========================================================================
+// MODULE P004 & P005: REPORTS & COMMUNICATION
+// =========================================================================
+
+require __DIR__.'/report.php';
+require __DIR__.'/communication.php';
