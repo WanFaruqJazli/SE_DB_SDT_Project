@@ -8,103 +8,222 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; background-color: #F7F5F0; color: #1E293B; }
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            overflow: hidden !important;
+            font-family: 'Inter', sans-serif;
+            background-color: #F7F5F0;
+            color: #1E293B;
+        }
+        #aware-sidebar {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            bottom: 0 !important;
+            width: 256px !important;
+            height: 100vh !important;
+            background-color: #EBF1F4;
+            border-right: 1px solid rgba(203, 213, 225, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow-y: auto;
+            z-index: 40;
+        }
+        #aware-main-wrapper {
+            position: fixed !important;
+            top: 0 !important;
+            left: 256px !important;
+            right: 0 !important;
+            bottom: 0 !important;
+            height: 100vh !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            background-color: #F7F5F0;
+        }
         .bg-ice { background-color: #EBF1F4; }
         .bg-teal-primary { background-color: #2B7A96; }
+        .bg-teal-primary:hover,
         .hover\:bg-teal-dark:hover { background-color: #23657D; }
         .text-teal-primary { color: #2B7A96; }
         .border-teal-primary { border-color: #2B7A96; }
-        @media print { #aware-sidebar, .no-print { display: none !important; } #aware-main { margin-left: 0 !important; } }
+        @media print {
+            html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+            #aware-sidebar, .no-print { display: none !important; }
+            #aware-main-wrapper { position: static !important; left: 0 !important; height: auto !important; overflow: visible !important; }
+        }
     </style>
     @stack('head')
 </head>
 <body class="antialiased">
 @php
     $authUser = Auth::user();
-    $displayName = $authUser?->u_name ?? $authUser?->username ?? 'Administrator';
-    $initials = collect(explode(' ', trim($displayName)))->filter()
-        ->map(fn ($part) => strtoupper(substr($part, 0, 1)))->take(2)->implode('') ?: 'A';
-    $nav = [
-        ['route' => 'reports.dashboard', 'match' => 'reports.dashboard', 'label' => 'Report Dashboard',
-         'icon' => 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z'],
-        ['route' => 'reports.high_risk', 'match' => 'reports.high_risk*', 'label' => 'High-Risk Report',
-         'icon' => 'M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z'],
-        ['route' => 'reports.records', 'match' => 'reports.records*', 'label' => 'Screening Records',
-         'icon' => 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'],
-        ['route' => 'reports.referrals.index', 'match' => 'reports.referrals.*', 'label' => 'Referral Follow-up',
-         'icon' => 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4'],
-    ];
+    $displayName = $authUser?->u_name ?? $authUser?->full_name ?? $authUser?->name ?? $authUser?->username ?? 'Administrator';
+    $initials = collect(explode(' ', trim($displayName)))
+        ->filter()
+        ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
+        ->take(2)
+        ->implode('') ?: 'A';
+
+    $dashboardUrl = Route::has('dashboard') ? route('dashboard') : url('/dashboard');
+    $notificationsUrl = Route::has('notifications.index') ? route('notifications.index') : url('/notifications');
+    $profileUrl = Route::has('profile.show')
+        ? route('profile.show')
+        : (Route::has('profile.edit') ? route('profile.edit') : route('children.index'));
 @endphp
 
-<aside id="aware-sidebar" class="fixed inset-y-0 left-0 w-64 bg-ice border-r border-slate-200 flex flex-col justify-between overflow-y-auto z-40">
-    <div>
-        <div class="p-6 border-b border-slate-200/70">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-teal-primary text-white flex items-center justify-center font-bold text-lg shadow-sm">A</div>
-                <div>
-                    <div class="font-bold text-slate-800 tracking-tight leading-none">AWARE</div>
-                    <div class="text-[11px] text-slate-500 mt-1">Excellent Synergy Resources</div>
+    <!-- Locked Left Sidebar (Aligned with NGO Admin Dashboard) -->
+    <aside id="aware-sidebar">
+        <div>
+            <div class="p-6 border-b border-slate-200/70">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-teal-primary text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                        A
+                    </div>
+                    <div>
+                        <div class="font-bold text-slate-800 tracking-tight leading-none">AWARE</div>
+                        <div class="text-[11px] text-slate-500 mt-1">Excellent Synergy Resources</div>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <span class="inline-block px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase rounded-md bg-white text-teal-primary border border-slate-200">
+                        NGO ADMIN PORTAL
+                    </span>
                 </div>
             </div>
-            <span class="inline-block mt-4 px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase rounded-md bg-white text-teal-primary border border-slate-200">NGO ADMIN PORTAL</span>
+
+            <nav class="p-4 space-y-1.5 text-sm font-medium">
+                <!-- Dashboard & Profile -->
+                <a href="{{ $dashboardUrl }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('dashboard') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+                    </svg>
+                    <span>Dashboard &amp; Profile</span>
+                </a>
+
+                <!-- Child Profiles -->
+                <a href="{{ route('children.index') }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('children.*') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
+                    </svg>
+                    <span>Child Profiles</span>
+                </a>
+
+                <!-- Reports & Analytics -->
+                <a href="{{ route('reports.dashboard') }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('reports.dashboard') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                    <span>Reports &amp; Analytics</span>
+                </a>
+
+                <!-- High-Risk Cases -->
+                <a href="{{ route('reports.high_risk') }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('reports.high_risk*') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                    </svg>
+                    <span>High-Risk Cases</span>
+                </a>
+
+                <!-- Screening Records -->
+                <a href="{{ route('reports.records') }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('reports.records*') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                    </svg>
+                    <span>Screening Records</span>
+                </a>
+
+                <!-- Referral Follow-Up -->
+                <a href="{{ route('reports.referrals.index') }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->routeIs('reports.referrals*') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span>Referral Follow-Up</span>
+                </a>
+
+                <!-- Notifications -->
+                <a href="{{ $notificationsUrl }}"
+                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ request()->is('notifications*') ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                    </svg>
+                    <span>Notifications</span>
+                </a>
+            </nav>
         </div>
 
-        <nav class="p-4 space-y-1.5 text-sm font-medium">
-            @if (Route::has('dashboard'))
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-slate-700 hover:bg-white transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-                    <span>Home</span>
-                </a>
-            @endif
-            @foreach ($nav as $item)
-                @php $active = request()->routeIs($item['match']); @endphp
-                <a href="{{ route($item['route']) }}"
-                   class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition {{ $active ? 'bg-teal-primary text-white shadow-sm' : 'text-slate-700 hover:bg-white' }}">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $item['icon'] }}"/></svg>
-                    <span>{{ $item['label'] }}</span>
-                </a>
-            @endforeach
-        </nav>
-    </div>
-
-    <div class="p-4 space-y-3">
-        <div class="bg-white rounded-xl p-3 border border-slate-200/80 shadow-sm flex items-center gap-3">
-            <div class="w-9 h-9 rounded-full bg-teal-primary text-white flex items-center justify-center text-xs font-bold">{{ $initials }}</div>
-            <div class="min-w-0">
-                <div class="text-sm font-semibold text-slate-800 truncate">{{ $displayName }}</div>
-                <div class="text-[11px] text-slate-500 truncate">{{ $admin->admin_position ?? 'NGO Administrator' }}</div>
-            </div>
-        </div>
-        @if (Route::has('logout'))
-            <form method="POST" action="{{ route('logout') }}">
+        <div class="p-4">
+            <form action="{{ route('logout') }}" method="POST">
                 @csrf
-                <button class="w-full text-xs font-semibold text-slate-600 hover:text-slate-900 py-2 rounded-lg border border-slate-200 bg-white">Log out</button>
+                <button type="submit"
+                        class="w-full py-2.5 px-4 rounded-xl bg-white border border-slate-200 text-rose-600 hover:bg-rose-50 text-xs font-semibold transition shadow-sm">
+                    Logout
+                </button>
             </form>
-        @endif
-    </div>
-</aside>
+        </div>
+    </aside>
 
-<div id="aware-main" class="ml-64 min-h-screen">
-    <header class="bg-white/80 backdrop-blur border-b border-slate-200 px-8 py-5 sticky top-0 z-30 no-print">
-        <h1 class="text-xl font-bold text-slate-800">@yield('page_title', 'Reports')</h1>
-        <p class="text-xs text-slate-500 mt-0.5">@yield('page_subtitle', 'Autism Early Screening Support System')</p>
-    </header>
-
-    <main class="p-8 max-w-7xl">
-        @if (session('success'))
-            <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{{ session('success') }}</div>
-        @endif
-        @if ($errors->any())
-            <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
-                <ul class="list-disc pl-5 space-y-0.5">
-                    @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                </ul>
+    <!-- Independently Scrollable Right Panel -->
+    <div id="aware-main-wrapper">
+        <header class="bg-white/95 backdrop-blur border-b border-slate-200/70 px-8 py-4 flex items-center justify-between sticky top-0 z-20 no-print">
+            <div>
+                <h1 class="text-xl font-bold text-slate-800">@yield('page_title', 'Reports & Analytics')</h1>
+                <p class="text-xs text-slate-500 mt-0.5">@yield('page_subtitle', 'Autism Early Screening Support System')</p>
             </div>
-        @endif
 
-        @yield('content')
-    </main>
-</div>
-@stack('scripts')
+            <div class="flex items-center gap-4">
+                <a href="{{ $notificationsUrl }}"
+                   class="relative p-2 rounded-full text-slate-500 hover:bg-slate-100 transition"
+                   title="Notifications">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                    </svg>
+                </a>
+
+                <a href="{{ $profileUrl }}"
+                   class="flex items-center gap-2.5 pl-3 border-l border-slate-200 hover:opacity-80 transition"
+                   title="View Profile">
+                    <div class="w-9 h-9 rounded-full bg-teal-primary text-white font-bold text-xs flex items-center justify-center">
+                        {{ $initials }}
+                    </div>
+                    <div class="text-xs leading-tight">
+                        <div class="font-semibold text-slate-800">{{ $displayName }}</div>
+                        <div class="text-slate-500">{{ $admin->admin_position ?? 'NGO Administrator' }}</div>
+                    </div>
+                </a>
+            </div>
+        </header>
+
+        <main class="p-8 max-w-7xl w-full mx-auto pb-24">
+            @if (session('success'))
+                <div class="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">
+                    {{ session('success') }}
+                </div>
+            @endif
+            @if ($errors->any())
+                <div class="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+                    <ul class="list-disc pl-5 space-y-0.5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
+            @yield('content')
+        </main>
+    </div>
+
+    @stack('scripts')
 </body>
 </html>
