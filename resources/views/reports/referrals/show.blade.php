@@ -5,7 +5,7 @@
 @section('page_subtitle', $referral->c_name.' · issued '.\Carbon\Carbon::parse($referral->date_issued)->format('d M Y'))
 
 @section('content')
-<a href="{{ route('reports.referrals.index') }}" class="text-sm font-medium text-slate-500 hover:text-slate-800">← Back to referrals</a>
+<a href="{{ route('reports.referrals.index', $listContext) }}" class="text-sm font-medium text-slate-500 hover:text-slate-800">← Back to referrals</a>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-4">
     <section class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
@@ -21,14 +21,14 @@
             <div><div class="text-xs text-slate-500">Assessment</div><div class="font-semibold">#{{ $referral->assessment_id }}</div></div>
             <div><div class="text-xs text-slate-500">Date completed</div><div class="font-semibold">{{ \Carbon\Carbon::parse($referral->date_completed)->format('d M Y') }}</div></div>
             <div><div class="text-xs text-slate-500">Total score</div><div class="font-semibold">{{ $referral->total_score }}/20</div></div>
-            <div><div class="text-xs text-slate-500">Followed up by</div><div class="font-semibold">{{ $referral->admin_id ? ($referral->admin_name ?? $referral->admin_id) : 'Unassigned' }}</div></div>
+            <div><div class="text-xs text-slate-500">Assigned to</div><div class="font-semibold">{{ $referral->admin_id ? ($referral->admin_name ?? $referral->admin_id) : 'Unassigned' }}</div></div>
         </div>
     </section>
 
     <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
         <h2 class="font-semibold text-slate-800 mb-4">Update Referral Status</h2>
         @if ($canUpdate)
-            <form method="POST" action="{{ route('reports.referrals.update_status', $referral->recommendation_id) }}" class="space-y-4">
+            <form method="POST" action="{{ route('reports.referrals.update_status', ['recommendationId' => $referral->recommendation_id] + $listContext) }}" class="space-y-4">
                 @csrf
                 @method('PATCH')
                 <fieldset class="space-y-2">
@@ -40,7 +40,11 @@
                         </label>
                     @endforeach
                 </fieldset>
-                <button class="w-full bg-teal-primary hover:bg-teal-dark text-white text-sm font-semibold px-4 py-2.5 rounded-lg">Save status</button>
+                <label class="block text-sm font-medium text-slate-700">Follow-up remarks
+                    <textarea name="remarks" rows="3" maxlength="1000" class="mt-1 w-full rounded-lg border border-slate-300 p-2">{{ old('remarks') }}</textarea>
+                </label>
+                @error('remarks')<p class="text-sm text-rose-700">{{ $message }}</p>@enderror
+                <button type="submit" class="w-full bg-teal-primary hover:bg-teal-dark text-white text-sm font-semibold px-4 py-2.5 rounded-lg">{{ $referral->admin_id ? 'Save status' : 'Claim & Save' }}</button>
                 @if (! $referral->admin_id)
                     <p class="text-xs text-slate-500">Saving assigns this referral to you for follow-up.</p>
                 @endif
@@ -84,4 +88,28 @@
         </table>
     </section>
 </div>
+
+<section class="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-4 font-semibold text-slate-800">Referral Follow-up History</h2>
+    <ul class="divide-y divide-slate-100 text-sm">
+        @forelse ($followUpHistory as $event)
+            <li class="py-3">
+                @if ($event->previous_status === $event->new_status)
+                    <p class="font-medium text-slate-800">Added a note</p>
+                @else
+                    <p class="font-medium text-slate-800">{{ $event->previous_status ? str($event->previous_status)->headline() : 'Unspecified' }} → {{ str($event->new_status)->headline() }}</p>
+                @endif
+                <p class="text-slate-600">{{ $event->actor_name }} ({{ $event->username }}) · {{ \Carbon\Carbon::parse($event->updated_at)->format('d M Y, H:i') }}</p>
+                @if (filled($event->remarks))
+                    <div class="mt-2 rounded-lg bg-slate-50 px-3 py-2">
+                        <p class="text-xs font-semibold text-slate-600">Follow-up note</p>
+                        <p class="mt-1 whitespace-pre-line text-slate-700">{{ $event->remarks }}</p>
+                    </div>
+                @endif
+            </li>
+        @empty
+            <li class="text-slate-500">No follow-up changes have been recorded.</li>
+        @endforelse
+    </ul>
+</section>
 @endsection

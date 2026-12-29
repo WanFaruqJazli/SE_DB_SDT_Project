@@ -6,6 +6,8 @@
 
 @section('content')
 <a href="{{ route('reports.records') }}" class="text-sm font-medium text-slate-500 hover:text-slate-800">← Back to screening records</a>
+<a href="{{ route('reports.archive', ['report_type' => 'child-screening-history', 'child_id' => $child->child_id]) }}"
+   class="ml-4 text-sm font-semibold text-teal-primary hover:underline">Generate child history report</a>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-4">
     <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
@@ -65,7 +67,14 @@
             <tbody class="divide-y divide-slate-100">
                 @foreach ($history as $row)
                     <tr>
-                        <td class="px-6 py-3 text-slate-500">#{{ $row->assessment_id }}</td>
+                        <td class="px-6 py-3 text-slate-500">
+                            @if ($row->assessment_status === 'completed')
+                                <a href="{{ route('reports.archive', ['report_type' => 'mchat-assessment', 'assessment_id' => $row->assessment_id]) }}"
+                                   class="font-semibold text-teal-primary hover:underline" aria-label="Generate assessment {{ $row->assessment_id }} report">#{{ $row->assessment_id }}</a>
+                            @else
+                                #{{ $row->assessment_id }}
+                            @endif
+                        </td>
                         <td class="px-6 py-3">{{ $row->date_completed ? \Carbon\Carbon::parse($row->date_completed)->format('d M Y') : '—' }}</td>
                         <td class="px-6 py-3">@include('reports.partials.badges', ['type' => 'assessment', 'value' => $row->assessment_status])</td>
                         <td class="px-6 py-3 font-semibold">{{ $row->total_score }}/20</td>

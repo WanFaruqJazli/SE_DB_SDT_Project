@@ -18,6 +18,14 @@
 
 @include('reports.partials.date_filter', ['action' => route('reports.dashboard')])
 
+<section class="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div>
+        <h2 class="font-semibold text-slate-800">Report Activity</h2>
+        <p class="mt-1 text-sm text-slate-600">{{ $generatedCount }} generated · {{ $downloadCount }} downloads</p>
+    </div>
+    <a href="{{ route('reports.archive', $range) }}" class="rounded-lg bg-teal-primary px-4 py-2 text-sm font-semibold text-white">Generate reports and view downloads</a>
+</section>
+
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mt-6">
     @foreach ($cards as $card)
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -86,7 +94,7 @@
 
         <div class="mt-8 pt-5 border-t border-slate-100">
             <div class="flex items-center justify-between">
-                <h3 class="text-sm font-semibold text-slate-800">Referral follow-up</h3>
+                <h3 class="text-sm font-semibold text-slate-800">All-time referral status</h3>
                 <a href="{{ route('reports.referrals.index') }}" class="text-xs font-semibold text-teal-primary hover:underline">Manage referrals →</a>
             </div>
             <div class="grid grid-cols-3 gap-3 mt-3">

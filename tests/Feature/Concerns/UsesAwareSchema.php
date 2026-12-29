@@ -86,6 +86,8 @@ trait UsesAwareSchema
             $t->string('category', 50)->nullable();
             $t->boolean('is_custom')->nullable()->default(false);
         });
+
+        (require database_path('migrations/2026_12_14_000002_create_account_notification_tables.php'))->up();
     }
 
     protected function makeAccount(string $username, string $role, string $status = 'active'): User

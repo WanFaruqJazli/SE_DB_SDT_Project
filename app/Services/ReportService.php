@@ -62,6 +62,21 @@ class ReportService
             ->get();
     }
 
+    public function assessmentsForExport(?string $start, ?string $end, ?int $childId = null, ?int $assessmentId = null): Collection
+    {
+        return $this->completedAssessments($start, $end)
+            ->join('child_profiles as c', 'c.child_id', '=', 'sa.child_id')
+            ->leftJoin('referral_recommendations as r', 'r.assessment_id', '=', 'sa.assessment_id')
+            ->when($childId, fn (Builder $query) => $query->where('sa.child_id', $childId))
+            ->when($assessmentId, fn (Builder $query) => $query->where('sa.assessment_id', $assessmentId))
+            ->orderByDesc('sa.date_completed')
+            ->orderByDesc('sa.assessment_id')
+            ->get([
+                'sa.assessment_id', 'c.c_name', 'sa.date_completed', 'sa.total_score', 'sa.risk_level',
+                'r.recommendation_id', 'r.referral_status', 'r.date_issued', 'r.follow_up_action',
+            ]);
+    }
+
     public function highRiskChildren(?string $start = null, ?string $end = null): Collection
     {
         return $this->completedAssessments($start, $end)
@@ -247,6 +262,7 @@ class ReportService
 
         return $query
             ->orderByRaw("CASE r.referral_status WHEN 'pending' THEN 0 WHEN 'in_review' THEN 1 ELSE 2 END")
+            ->orderByRaw("CASE r.risk_category WHEN 'High Risk' THEN 0 WHEN 'Medium Risk' THEN 1 WHEN 'Low Risk' THEN 2 ELSE 3 END")
             ->orderByDesc('r.date_issued')
             ->orderByDesc('r.recommendation_id')
             ->paginate($perPage)
@@ -286,16 +302,46 @@ class ReportService
         return $referral->admin_id === null || $referral->admin_id === $adminId;
     }
 
-    public function updateReferralStatus(int $recommendationId, string $status, string $adminId): bool
+    public function referralHistory(int $recommendationId): Collection
     {
-        return DB::table('referral_recommendations')
-            ->where('recommendation_id', $recommendationId)
-            ->where(fn (Builder $q) => $q->whereNull('admin_id')->orWhere('admin_id', $adminId))
-            ->update(['referral_status' => $status, 'admin_id' => $adminId]) > 0
-            || DB::table('referral_recommendations')
-                ->where('recommendation_id', $recommendationId)
-                ->where('admin_id', $adminId)
-                ->where('referral_status', $status)
-                ->exists();
+        return $this->referralHistoryForExport([$recommendationId])->get($recommendationId, collect());
+    }
+
+    /** @param list<int> $recommendationIds */
+    public function referralHistoryForExport(array $recommendationIds): Collection
+    {
+        return DB::table('referral_follow_up_histories as h')
+            ->join('user_accounts as u', 'u.username', '=', 'h.username')
+            ->whereIntegerInRaw('h.recommendation_id', $recommendationIds)
+            ->orderByDesc('h.history_id')
+            ->get(['h.*', 'u.u_name as actor_name'])
+            ->groupBy('recommendation_id');
+    }
+
+    public function updateReferralStatus(int $recommendationId, string $status, string $adminId, ?string $remarks = null): bool
+    {
+        return DB::transaction(function () use ($recommendationId, $status, $adminId, $remarks) {
+            $referral = DB::table('referral_recommendations')->where('recommendation_id', $recommendationId);
+            $current = (clone $referral)->lockForUpdate()->first();
+
+            if (! $current || ! $this->canUpdateReferral($current, $adminId)) {
+                return false;
+            }
+
+            $referral->update(['referral_status' => $status, 'admin_id' => $adminId]);
+
+            if ($status !== $current->referral_status || filled($remarks)) {
+                DB::table('referral_follow_up_histories')->insert([
+                    'recommendation_id' => $recommendationId,
+                    'username' => DB::table('ngo_admins')->where('admin_id', $adminId)->value('username'),
+                    'previous_status' => $current->referral_status,
+                    'new_status' => $status,
+                    'remarks' => $remarks,
+                    'updated_at' => now(),
+                ]);
+            }
+
+            return true;
+        });
     }
 }

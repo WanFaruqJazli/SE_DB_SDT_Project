@@ -16,11 +16,13 @@
             <p class="text-xs text-slate-500">Generated {{ now()->format('d M Y, h:i A') }}</p>
         </div>
         @if ($rows->isNotEmpty())
-            <a href="{{ route('reports.high_risk.pdf', $range) }}"
-               class="inline-flex items-center gap-2 bg-teal-primary hover:bg-teal-dark text-white text-sm font-semibold px-4 py-2 rounded-lg shadow-sm no-print">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M6 20h12a2 2 0 002-2V8l-6-6H6a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
-                Export PDF
-            </a>
+            <form method="POST" action="{{ route('reports.high_risk.export') }}" class="no-print">
+                @csrf
+                @foreach ($range as $field => $value)
+                    <input type="hidden" name="{{ $field }}" value="{{ $value }}">
+                @endforeach
+                <button type="submit" class="rounded-lg bg-teal-primary px-4 py-2 text-sm font-semibold text-white">Export PDF</button>
+            </form>
         @endif
     </div>
 

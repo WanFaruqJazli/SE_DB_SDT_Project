@@ -5,6 +5,9 @@
 @section('page_subtitle', 'Past M-CHAT-R screening assessments and risk level records')
 
 @section('content')
+<div class="mb-4 flex justify-end">
+    <a href="{{ route('screening.reports.index') }}" class="rounded-lg bg-teal-primary px-4 py-2 text-sm font-semibold text-white">Download screening reports</a>
+</div>
 <div class="space-y-6">
     <!-- Filter Bar & New Screening CTA -->
     <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm flex flex-wrap items-center justify-between gap-4">

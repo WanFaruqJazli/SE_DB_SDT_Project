@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Report;
 use App\Services\ReportService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Concerns\UsesAwareSchema;
 use Tests\TestCase;
 
@@ -16,6 +18,9 @@ class ReportModuleTest extends TestCase
         $this->useInMemoryDatabase();
         parent::setUp();
         $this->createAwareSchema();
+        (require database_path('migrations/2026_12_14_000001_create_screening_and_communication_tables.php'))->up();
+        (require database_path('migrations/2026_12_29_000001_create_report_tracking_tables.php'))->up();
+        Storage::fake('local');
     }
 
     private function seedScreenings(): array
@@ -176,18 +181,186 @@ class ReportModuleTest extends TestCase
         $admin = $this->makeAdmin();
 
         $started = microtime(true);
-        $response = $this->actingAs($admin)->get(route('reports.high_risk.pdf'));
+        $response = $this->actingAs($admin)->post(route('reports.high_risk.export'));
         $elapsed = microtime(true) - $started;
 
         $response->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
         $this->assertStringContainsString('attachment; filename=high-risk-children-report-', $response->headers->get('Content-Disposition'));
 
-        $body = $response->getContent();
+        $body = $response->streamedContent();
         $this->assertStringStartsWith('%PDF-', $body);
         $this->assertStringContainsString('%%EOF', substr($body, -32));
         $this->assertGreaterThan(1500, strlen($body));
         $this->assertLessThan(5.0, $elapsed, 'BR10: the report must be generated within 5 seconds');
+        $report = Report::sole();
+        $this->assertDatabaseHas('report_download_histories', ['report_id' => $report->report_id, 'username' => $admin->username]);
+    }
+
+    public function test_admin_can_generate_all_six_report_types_and_view_the_archive(): void
+    {
+        $ids = $this->seedScreenings();
+        $admin = $this->makeAdmin();
+        $this->makeReferral($ids['aiman_high']);
+        $this->actingAs($admin);
+
+        foreach (Report::TYPES as $type => $name) {
+            $this->post(route('reports.generate'), [
+                'report_type' => $type,
+                'child_id' => $ids['aiman'],
+                'assessment_id' => $ids['aiman_high'],
+            ])->assertRedirect(route('reports.archive'))->assertSessionHasNoErrors();
+
+            $report = Report::where('report_type', $type)->sole();
+            $this->assertSame($admin->username, $report->username);
+            $this->assertSame($name, $report->report_name);
+            $this->assertGreaterThan(0, $report->assessments()->count());
+            $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($report->file_path));
+        }
+
+        $this->get(route('reports.archive'))->assertOk()->assertSee('Generated reports')->assertSee('Download history');
+        $this->assertDatabaseCount('report_download_histories', 0);
+    }
+
+    public function test_archive_options_show_completed_screenings_and_preserve_a_preselected_assessment(): void
+    {
+        $ids = $this->seedScreenings();
+        $this->makeChild('P001', 'Unscreened Child', '240315015548');
+
+        $this->actingAs($this->makeAdmin())->get(route('reports.archive', [
+            'report_type' => 'mchat-assessment',
+            'assessment_id' => $ids['aiman_high'],
+        ]))->assertOk()
+            ->assertViewHas('childOptions', fn ($options) => $options->count() === 3 && $options->has($ids['aiman']))
+            ->assertViewHas('assessmentOptions', fn ($options) => $options->has($ids['aiman_high']) && ! $options->has($ids['sara_draft_high']))
+            ->assertViewHas('selection', fn ($selection) => (int) $selection['assessment_id'] === $ids['aiman_high']);
+    }
+
+    public function test_archive_shows_child_names_and_screening_coverage_independently_of_activity_dates(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-29 10:00:00'));
+        $ids = $this->seedScreenings();
+        $this->makeAssessment($ids['aiman'], '2026-12-06', 'Medium Risk', 6);
+        $this->actingAs($this->makeAdmin())->post(route('reports.generate'), [
+            'report_type' => 'child-screening-history',
+            'child_id' => $ids['aiman'],
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-22',
+        ])->assertRedirect(route('reports.archive'))->assertSessionHasNoErrors();
+
+        $report = Report::sole();
+        $this->get(route('reports.archive', ['start_date' => '2026-12-29', 'end_date' => '2026-12-29']))->assertOk()
+            ->assertSee('Screening start date')->assertSee('Activity start date')
+            ->assertSee('name="start_date" type="date" value=""', false)
+            ->assertSee('id="start_date" name="start_date" value="2026-12-29"', false)
+            ->assertSee('Screening dates covered')->assertSee('05 Dec 2026 – 06 Dec 2026')
+            ->assertViewHas('childrenByReport', fn ($names) => $names->get($report->report_id) === 'Aiman Hakim');
+
+        $this->get(route('reports.archive', ['start_date' => '2026-12-05', 'end_date' => '2026-12-06']))->assertOk()
+            ->assertSee('No generated reports in this period.');
+    }
+
+    public function test_parent_can_download_only_their_child_reports_and_each_download_is_logged(): void
+    {
+        $owner = $this->makeParent('owner', 'P100');
+        $other = $this->makeParent('other', 'P200');
+        $admin = $this->makeAdmin();
+        $child = $this->makeChild('P100', 'Owner Child', '240315015546');
+        $otherChild = $this->makeChild('P200', 'Other Child', '240315015547');
+        $assessment = $this->makeAssessment($child, '2026-12-05', 'High Risk', 12);
+        $otherAssessment = $this->makeAssessment($otherChild, '2026-12-05', 'High Risk', 10);
+
+        $this->actingAs($admin)->post(route('reports.generate'), [
+            'report_type' => 'mchat-assessment', 'assessment_id' => $assessment,
+        ])->assertRedirect(route('reports.archive'))->assertSessionHasNoErrors();
+        $childReport = Report::where('report_type', 'mchat-assessment')->sole();
+        $this->post(route('reports.generate'), ['report_type' => 'high-risk-children'])->assertSessionHasNoErrors();
+        $organisationReport = Report::where('report_type', 'high-risk-children')->sole();
+
+        $download = route('screening.reports.download', $childReport->report_id);
+        $this->actingAs($other)->get($download)->assertNotFound();
+        $this->actingAs($owner)->post(route('reports.generate'), ['report_type' => 'screening-summary'])->assertForbidden();
+        $this->get(route('screening.reports.download', $organisationReport->report_id))->assertNotFound();
+        $this->get(route('screening.reports.index'))->assertOk()->assertSee('Owner Child')->assertDontSee('High-Risk Children Report');
+        $this->head($download)->assertOk();
+        $this->assertDatabaseCount('report_download_histories', 0);
+
+        $response = $this->get($download)->assertOk()->assertDownload($childReport->filename());
+        $this->assertStringStartsWith('%PDF-', $response->streamedContent());
+        $this->assertDatabaseHas('report_download_histories', ['report_id' => $childReport->report_id, 'username' => $owner->username]);
+
+        $childReport->assessments()->attach($otherAssessment);
+        $this->get($download)->assertNotFound();
+        $childReport->assessments()->detach($otherAssessment);
+        Storage::disk('local')->delete($childReport->file_path);
+        $this->get($download)->assertNotFound();
+        $this->assertDatabaseCount('report_download_histories', 1);
+
+        $this->actingAs($admin)->get(route('reports.archive'))->assertOk()->assertSee('Owner Name')->assertSee('Parent');
+    }
+
+    public function test_referral_history_records_status_changes_and_remarks_without_duplicating_retries(): void
+    {
+        $ids = $this->seedScreenings();
+        $referral = $this->makeReferral($ids['aiman_high']);
+        $admin = $this->makeAdmin();
+        $url = route('reports.referrals.update_status', $referral);
+
+        $this->actingAs($admin)->patch($url, [
+            'referral_status' => 'in_review', 'remarks' => 'Appointment requested.',
+        ])->assertRedirect();
+        $this->patch($url, ['referral_status' => 'in_review'])->assertRedirect();
+
+        $this->assertDatabaseCount('referral_follow_up_histories', 1);
+        $this->assertDatabaseHas('referral_follow_up_histories', [
+            'recommendation_id' => $referral,
+            'username' => $admin->username,
+            'previous_status' => 'pending',
+            'new_status' => 'in_review',
+            'remarks' => 'Appointment requested.',
+        ]);
+        $this->get(route('reports.referrals.show', $referral))->assertOk()->assertSee('Appointment requested.');
+
+        $this->patch($url, ['referral_status' => 'in_review', 'remarks' => 'Parent called back.'])->assertRedirect();
+        $this->get(route('reports.referrals.show', $referral))->assertOk()
+            ->assertSee('Added a note')->assertSee('Follow-up note')->assertSee('Parent called back.')
+            ->assertDontSee('In Review → In Review');
+    }
+
+    public function test_referral_queue_prioritizes_risk_within_each_status(): void
+    {
+        $ids = $this->seedScreenings();
+        $high = $this->makeReferral($ids['aiman_high']);
+        $low = $this->makeReferral($ids['sara_low'], 'Low Risk');
+        $medium = $this->makeReferral($ids['danial_med'], 'Medium Risk');
+        $review = $this->makeReferral($ids['danial_high'], 'High Risk', status: 'in_review');
+        DB::table('referral_recommendations')->where('recommendation_id', $low)->update(['date_issued' => '2026-12-30']);
+
+        $this->actingAs($this->makeAdmin())->get(route('reports.referrals.index'))->assertOk()
+            ->assertSee('Assigned to')
+            ->assertViewHas('referrals', fn ($referrals) => $referrals->pluck('recommendation_id')->all() === [$high, $medium, $low, $review]);
+    }
+
+    public function test_referral_navigation_preserves_filters_and_page_after_claiming(): void
+    {
+        $ids = $this->seedScreenings();
+        $id = $this->makeReferral($ids['aiman_high']);
+        $filters = ['status' => 'pending', 'risk' => 'High Risk', 'assigned' => 'unassigned', 'search' => 'Aiman'];
+        $context = $filters + ['page' => 2];
+        $detail = ['recommendationId' => $id] + $context;
+        $this->actingAs($this->makeAdmin());
+
+        $this->get(route('reports.referrals.index', $filters))->assertOk()
+            ->assertSee(route('reports.referrals.show', ['recommendationId' => $id] + $filters))
+            ->assertSee(route('reports.referrals.index', ['status' => 'in_review'] + $filters));
+        $this->get(route('reports.referrals.show', $detail))->assertOk()
+            ->assertSee('Claim & Save')->assertSee(route('reports.referrals.index', $context))
+            ->assertSee(route('reports.referrals.update_status', $detail));
+        $this->patch(route('reports.referrals.update_status', $detail), ['referral_status' => 'in_review'])
+            ->assertRedirect(route('reports.referrals.show', $detail));
+        $this->get(route('reports.referrals.show', $detail))->assertOk()
+            ->assertSee('Save status')->assertDontSee('Claim & Save')
+            ->assertSee(route('reports.referrals.index', $context));
     }
 
     public function test_pdf_view_contains_required_headings_and_data(): void
@@ -253,7 +426,7 @@ class ReportModuleTest extends TestCase
             ->assertOk()->assertSee('Aiman Hakim')->assertSee('#'.$ref)->assertSee('Pending')->assertSee('Consult a developmental specialist.');
 
         $this->actingAs($admin)->get(route('reports.referrals.show', $ref))
-            ->assertOk()->assertSee('Recommended follow-up action')->assertSee('12/20')->assertSee('Save status');
+            ->assertOk()->assertSee('Recommended follow-up action')->assertSee('12/20')->assertSee('Claim & Save');
     }
 
     public function test_admin_can_update_referral_status_and_takes_ownership(): void

@@ -7,7 +7,7 @@
 @section('content')
 <div class="grid grid-cols-3 gap-4 mb-6">
     @foreach ($statusCounts as $status => $count)
-        <a href="{{ route('reports.referrals.index', ['status' => $status]) }}"
+        <a href="{{ route('reports.referrals.index', ['status' => $status] + \Illuminate\Support\Arr::except($listContext, ['page'])) }}"
            class="bg-white rounded-2xl border shadow-sm p-4 {{ ($filters['status'] ?? null) === $status ? 'border-teal-primary ring-2 ring-sky-100' : 'border-slate-200' }}">
             <div class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ ucwords(str_replace('_', ' ', $status)) }}</div>
             <div class="text-2xl font-bold text-slate-800 mt-1">{{ $count }}</div>
@@ -67,6 +67,7 @@
                         <th class="text-left px-5 py-3">Risk Category</th>
                         <th class="text-left px-5 py-3 w-1/3">Follow-up Action</th>
                         <th class="text-left px-5 py-3">Status</th>
+                        <th class="text-left px-5 py-3 whitespace-nowrap" scope="col">Assigned to</th>
                         <th class="px-5 py-3"></th>
                     </tr>
                 </thead>
@@ -86,10 +87,16 @@
                             <td class="px-5 py-3 text-slate-600 text-xs leading-relaxed">{{ \Illuminate\Support\Str::limit($r->follow_up_action, 140) }}</td>
                             <td class="px-5 py-3">
                                 @include('reports.partials.badges', ['type' => 'referral', 'value' => $r->referral_status])
-                                <div class="text-[11px] text-slate-500 mt-1">{{ $r->admin_id ? ($r->admin_id === $admin->admin_id ? 'You' : ($r->admin_name ?? $r->admin_id)) : 'Unassigned' }}</div>
+                            </td>
+                            <td class="px-5 py-3 text-sm text-slate-700">
+                                @if ($r->admin_id)
+                                    {{ $r->admin_name ?? $r->admin_id }}@if ($r->admin_id === $admin->admin_id) <span class="text-xs text-slate-500">(you)</span>@endif
+                                @else
+                                    <span class="text-slate-500">Unassigned</span>
+                                @endif
                             </td>
                             <td class="px-5 py-3 text-right whitespace-nowrap">
-                                <a href="{{ route('reports.referrals.show', $r->recommendation_id) }}" class="text-sm font-semibold text-teal-primary hover:underline">Open →</a>
+                                <a href="{{ route('reports.referrals.show', ['recommendationId' => $r->recommendation_id] + $listContext) }}" class="text-sm font-semibold text-teal-primary hover:underline">Open →</a>
                             </td>
                         </tr>
                     @endforeach
