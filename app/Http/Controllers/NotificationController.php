@@ -11,9 +11,38 @@ use App\Services\NotificationWriter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 
 class NotificationController extends Controller
 {
+    private function eligibleAssessments(Request $request)
+    {
+        $latest = DB::table('screening_assessments')
+            ->where('assessment_status', 'completed')
+            ->groupBy('child_id')
+            ->selectRaw('child_id, MAX(assessment_id) as latest_id');
+
+        return DB::table('screening_assessments as sa')
+            ->joinSub($latest, 'latest', function ($join) {
+                $join->on('sa.assessment_id', '=', 'latest.latest_id');
+            })
+            ->join('child_profiles as c', 'sa.child_id', '=', 'c.child_id')
+            ->join('parents as p', 'c.parent_id', '=', 'p.parent_id')
+            ->join('user_accounts as u', 'p.username', '=', 'u.username')
+            ->join('ngo_admins as a', 'c.admin_id', '=', 'a.admin_id')
+            ->where('a.username', $request->user()->username)
+            ->where('u.u_role', 'parent')
+            ->whereIn('sa.risk_level', ['Medium Risk', 'High Risk'])
+            ->select(
+                'sa.assessment_id',
+                'sa.risk_level',
+                'c.c_name',
+                'u.username',
+                'u.u_name',
+                'u.u_email'
+            )
+            ->orderBy('c.c_name');
+    }
     public function index(Request $request)
     {
         $user = $request->user();
@@ -72,26 +101,60 @@ class NotificationController extends Controller
 
     public function create(Request $request)
     {
-        abort_unless($request->user()->is_admin, 403);
-        $assessment = $request->filled('assessment') ? ScreeningAssessment::with('child')->findOrFail($request->query('assessment')) : null;
-        $parents = User::where('is_admin', false)->orderBy('name')->get();
-        return view('notifications.create', compact('parents', 'assessment'));
+        abort_unless($request->user()->u_role === 'ngo_admin', 403);
+
+        $assessments = $this->eligibleAssessments($request)->get();
+
+        return view('notifications.create', compact('assessments'));
     }
 
-    public function store(StoreNotificationRequest $request, NotificationWriter $writer)
+    public function store(StoreNotificationRequest $request)
     {
         $data = $request->validated();
-        $assessment = isset($data['assessment_id']) ? ScreeningAssessment::with('child')->findOrFail($data['assessment_id']) : null;
-        if ($assessment && $assessment->child->user_id !== (int) $data['user_id']) {
-            throw ValidationException::withMessages(['user_id' => 'Select the parent who owns this assessment.']);
+
+        $assessment = $this->eligibleAssessments($request)
+            ->where('sa.assessment_id', $data['assessment_id'])
+            ->first();
+
+        if (!$assessment) {
+            throw ValidationException::withMessages([
+                'assessment_id' => 'The selected assessment is not eligible.'
+            ]);
         }
-        $writer->save([
-            'sender_id' => $request->user()->id,
-            'screening_assessment_id' => $assessment?->id,
-            'type' => 'follow_up', 'title' => $data['title'], 'message' => $data['message'],
-        ], [(int) $data['user_id']]);
-        return to_route('notifications.index')->with('status', 'Follow-up notification sent to the selected parent.');
-    }
+
+        DB::transaction(function () use ($assessment, $data) {
+
+            $now = now();
+
+            DB::table('notification_recipients')->updateOrInsert(
+                ['username' => $assessment->username],
+                [
+                    'r_name' => $assessment->u_name,
+                    'r_email' => $assessment->u_email,
+                    'date_received' => $now->toDateString(),
+                    'time_received' => $now->toTimeString(),
+                ]
+            );
+
+            $recipientId = DB::table('notification_recipients')
+                ->where('username', $assessment->username)
+                ->value('recipient_id');
+
+            DB::table('notifications')->insert([
+                'assessment_id' => $assessment->assessment_id,
+                'recipient_id' => $recipientId,
+                'n_date' => $now->toDateString(),
+                'n_time' => $now->toTimeString(),
+                'n_status' => 'unread',
+                'n_type' => 'Screening Follow-up Recommended',
+                'n_message' => $data['message'],
+            ]);
+        });
+
+        return redirect()
+            ->route('notifications.create')
+            ->with('success', 'Recommendation sent successfully.');
+}
 
     public function sent(Request $request)
     {
