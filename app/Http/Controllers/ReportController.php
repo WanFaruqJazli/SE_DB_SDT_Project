@@ -2,103 +2,179 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\NGOAdmin;
+use App\Models\ChildProfile;
+use App\Models\ReferralRecommendation;
+use App\Models\ScreeningAssessment;
 use App\Services\ReportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
-    public function __construct(private readonly ReportService $reports) {}
-
-    private function currentAdmin(): NGOAdmin
+    public function __construct(protected ReportService $reportService)
     {
-        $admin = NGOAdmin::where('username', Auth::user()->username)->first();
-        abort_unless($admin, 403, 'No NGO administrator profile is linked to this account.');
-
-        return $admin;
-    }
-
-    private function dateRange(Request $request): array
-    {
-        $validated = $request->validate([
-            'start_date' => ['nullable', 'date_format:Y-m-d'],
-            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
-        ], [
-            'end_date.after_or_equal' => 'The end date must be the same as or after the start date.',
-        ]);
-
-        return [$validated['start_date'] ?? null, $validated['end_date'] ?? null];
     }
 
     public function dashboard(Request $request)
     {
-        $admin = $this->currentAdmin();
-        [$start, $end] = $this->dateRange($request);
+        $data = $this->reportService->getDashboardData(
+            $request->query('period', 'all'),
+            $request->query('from') ?? $request->query('start_date'),
+            $request->query('to') ?? $request->query('end_date')
+        );
 
-        $stats = $this->reports->dashboardStatistics($start, $end);
-        $recent = $this->reports->completedAssessmentsInRange($start, $end, 8);
-        $referralCounts = $this->reports->referralStatusCounts();
-
-        return view('reports.dashboard', compact('admin', 'stats', 'recent', 'referralCounts', 'start', 'end'));
-    }
-
-    public function highRisk(Request $request)
-    {
-        $admin = $this->currentAdmin();
-        [$start, $end] = $this->dateRange($request);
-
-        $rows = $this->reports->highRiskChildren($start, $end);
-
-        return view('reports.high_risk', compact('admin', 'rows', 'start', 'end'));
-    }
-
-    public function highRiskPdf(Request $request)
-    {
-        $admin = $this->currentAdmin();
-        [$start, $end] = $this->dateRange($request);
-
-        $rows = $this->reports->highRiskChildren($start, $end);
-        $generatedAt = now();
-        $generatedBy = Auth::user()->u_name ?? Auth::user()->username;
-
-        $pdf = Pdf::loadView('reports.pdf.high_risk', compact('rows', 'start', 'end', 'generatedAt', 'generatedBy', 'admin'))
-            ->setPaper('a4', 'landscape');
-
-        return $pdf->download('high-risk-children-report-'.$generatedAt->format('Ymd-His').'.pdf');
+        return view('reports.dashboard', $data);
     }
 
     public function records(Request $request)
     {
-        $admin = $this->currentAdmin();
+        $period = $request->query('period', 'all');
+        $from = $request->query('from') ?? $request->query('start_date');
+        $to = $request->query('to') ?? $request->query('end_date');
 
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:100'],
-            'risk' => ['nullable', 'in:'.implode(',', ReportService::RISK_LEVELS)],
-            'attention' => ['nullable', 'boolean'],
-            'monitored' => ['nullable', 'in:mine'],
+        [$startDate, $endDate] = $this->reportService->resolveDateRange($period, $from, $to);
+
+        $records = $this->reportService->getScreeningRecords(
+            $period,
+            $from,
+            $to,
+            $request->query('risk_level')
+        );
+
+        return view('reports.records', [
+            'records' => $records,
+            'rows'    => $records,
+            'start'   => $startDate?->toDateString(),
+            'end'     => $endDate?->toDateString(),
         ]);
-
-        $children = $this->reports->childScreeningSummary([
-            'search' => $filters['search'] ?? null,
-            'risk' => $filters['risk'] ?? null,
-            'attention' => (bool) ($filters['attention'] ?? false),
-            'monitored_by' => ($filters['monitored'] ?? null) === 'mine' ? $admin->admin_id : null,
-        ]);
-
-        return view('reports.records', compact('admin', 'children', 'filters'));
     }
 
-    public function childHistory(int $childId)
+    public function highRisk(Request $request)
     {
-        $admin = $this->currentAdmin();
+        $period = $request->query('period', 'all');
+        $from = $request->query('from') ?? $request->query('start_date');
+        $to = $request->query('to') ?? $request->query('end_date');
 
-        $child = $this->reports->childWithParent($childId);
-        abort_unless($child, 404);
+        [$startDate, $endDate] = $this->reportService->resolveDateRange($period, $from, $to);
 
-        $history = $this->reports->screeningHistory($childId);
+        $cases = $this->reportService->getHighRiskCases($period, $from, $to);
 
-        return view('reports.child_history', compact('admin', 'child', 'history'));
+        return view('reports.high_risk', [
+            'rows'  => $cases,
+            'cases' => $cases,
+            'start' => $startDate?->toDateString(),
+            'end'   => $endDate?->toDateString(),
+        ]);
+    }
+
+    public function childHistory(ChildProfile $child)
+    {
+        $assessments = ScreeningAssessment::with(['answers.question', 'referralRecommendation'])
+            ->where('child_id', $child->child_id)
+            ->orderByDesc('date_completed')
+            ->get();
+
+        return view('reports.child_history', compact('child', 'assessments'));
+    }
+
+    public function exportHighRiskPdf(Request $request)
+    {
+        $period = $request->query('period', 'all');
+        $from = $request->query('from') ?? $request->query('start_date');
+        $to = $request->query('to') ?? $request->query('end_date');
+
+        [$startDate, $endDate] = $this->reportService->resolveDateRange($period, $from, $to);
+
+        $cases = $this->reportService->getHighRiskCases($period, $from, $to);
+
+        $user = $request->user();
+        $admin = (object) [
+            'admin_id' => $user?->admin_id ?? $user?->user_id ?? $user?->id ?? '-',
+        ];
+
+        return view('reports.pdf.high_risk', [
+            'rows'        => $cases,
+            'cases'       => $cases,
+            'period'      => $period,
+            'from'        => $from,
+            'to'          => $to,
+            'start'       => $startDate?->toDateString(),
+            'end'         => $endDate?->toDateString(),
+            'generatedAt' => now(),
+            'generatedBy' => $user?->u_name ?? $user?->name ?? 'Administrator',
+            'admin'       => $admin,
+        ]);
+    }
+
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $reportType = $request->query('type', 'all_screenings');
+        $period = $request->query('period', 'all');
+        $from = $request->query('from') ?? $request->query('start_date');
+        $to = $request->query('to') ?? $request->query('end_date');
+
+        [$startDate, $endDate] = $this->reportService->resolveDateRange($period, $from, $to);
+
+        $fileName = "aware_{$reportType}_{$period}_" . now()->format('Ymd_His') . '.csv';
+
+        return response()->streamDownload(function () use ($reportType, $startDate, $endDate) {
+            $handle = fopen('php://output', 'w');
+
+            if ($reportType === 'referrals') {
+                fputcsv($handle, [
+                    'Referral ID', 'Child Name', 'Risk Category',
+                    'Referral Status', 'Follow-Up Action', 'Date Issued',
+                ]);
+
+                $query = ReferralRecommendation::with(['assessment.child'])
+                    ->when($startDate && $endDate, fn ($q) => $q->whereBetween('date_issued', [
+                        $startDate->toDateString(),
+                        $endDate->toDateString(),
+                    ]));
+
+                foreach ($query->orderByDesc('date_issued')->get() as $ref) {
+                    $child = $ref->assessment?->child;
+                    fputcsv($handle, [
+                        $ref->recommendation_id,
+                        $child?->c_name ?? '-',
+                        $ref->risk_category,
+                        $ref->referral_status,
+                        $ref->follow_up_action,
+                        $ref->date_issued,
+                    ]);
+                }
+            } else {
+                fputcsv($handle, [
+                    'Assessment ID', 'Child Name', 'Gender',
+                    'Total Score', 'Risk Level', 'Status', 'Date Completed',
+                ]);
+
+                $query = ScreeningAssessment::with(['child'])
+                    ->where('assessment_status', 'completed')
+                    ->when($reportType === 'high_risk', fn ($q) => $q->where('risk_level', 'High Risk'))
+                    ->when($reportType === 'medium_risk', fn ($q) => $q->where('risk_level', 'Medium Risk'))
+                    ->when($startDate && $endDate, fn ($q) => $q->whereBetween('date_completed', [
+                        $startDate->toDateString(),
+                        $endDate->toDateString(),
+                    ]));
+
+                foreach ($query->orderByDesc('date_completed')->get() as $item) {
+                    fputcsv($handle, [
+                        $item->assessment_id,
+                        $item->child?->c_name ?? '-',
+                        $item->child?->gender ?? '-',
+                        $item->total_score,
+                        $item->risk_level,
+                        $item->assessment_status,
+                        $item->date_completed,
+                    ]);
+                }
+            }
+
+            fclose($handle);
+        }, $fileName, [
+            'Content-Type' => 'text/csv',
+        ]);
     }
 }

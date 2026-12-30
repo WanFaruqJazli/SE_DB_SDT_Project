@@ -14,6 +14,7 @@ use App\Http\Controllers\ChildProfileController;
 
 // P002 - M-CHAT-R Screening Module
 use App\Http\Controllers\AssessmentController;
+use App\Http\Controllers\QuestionController;
 
 // P003 - Notification Module
 use App\Http\Controllers\NotificationController;
@@ -94,6 +95,13 @@ Route::middleware(['auth'])->prefix('screening')->name('screening.')->group(func
     Route::post('/child/{child}/submit', [AssessmentController::class, 'store'])->name('store');
     Route::get('/result/{assessment}', [AssessmentController::class, 'result'])->name('result');
     Route::get('/history', [AssessmentController::class, 'history'])->name('history');
+});
+
+// P002 (Admin): Manage M-CHAT-R Questions
+Route::middleware(['auth'])->prefix('admin/questions')->name('questions.')->group(function () {
+    Route::get('/', [QuestionController::class, 'index'])->name('index');
+    Route::get('/{question}/edit', [QuestionController::class, 'edit'])->name('edit');
+    Route::put('/{question}', [QuestionController::class, 'update'])->name('update');
 });
 
 // =========================================================================

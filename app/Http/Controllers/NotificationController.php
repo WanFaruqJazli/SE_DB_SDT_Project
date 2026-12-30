@@ -2,20 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Http\Requests\StoreFollowUpNotificationRequest;
+use App\Http\Requests\StoreNotificationRequest;
 use App\Models\Notification;
 use App\Models\NotificationRecipient;
-use App\Models\ScreeningAssessment;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class NotificationController extends Controller
 {
-    private function ensureRecipientForUser($user): NotificationRecipient
+    protected function ensureRecipientForUser($user): NotificationRecipient
     {
+        $displayName = $user->u_name ?? $user->username;
+
         return NotificationRecipient::firstOrCreate(
             ['username' => $user->username],
             [
-                'r_name'        => $user->u_name ?? $user->username,
+                'r_name'        => $displayName,
                 'r_email'       => $user->u_email ?? ($user->username . '@aware.local'),
                 'date_received' => now()->toDateString(),
                 'time_received' => now()->toTimeString(),
@@ -23,160 +26,135 @@ class NotificationController extends Controller
         );
     }
 
-    private function getCounts(int $recipientId): array
-    {
-        $base = Notification::where('recipient_id', $recipientId);
-
-        return [
-            'all'       => (clone $base)->count(),
-            'unread'    => (clone $base)->where('n_status', 'unread')->count(),
-            'reminders' => (clone $base)->whereIn('n_type', Notification::REMINDERS)->count(),
-            'results'   => (clone $base)->whereIn('n_type', Notification::RESULTS)->count(),
-            'alerts'    => (clone $base)->whereIn('n_type', Notification::ALERTS)->count(),
-        ];
-    }
-
     public function index(Request $request)
     {
-        $user = $request->user();
-        $isAdmin = $user->is_admin;
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
         $recipient = $this->ensureRecipientForUser($user);
-        $counts = $this->getCounts($recipient->recipient_id);
 
-        $filter = $request->query('filter', 'all');
-        $search = trim((string) $request->query('q', ''));
+        $query = $recipient->notifications();
 
-        $query = Notification::where('recipient_id', $recipient->recipient_id);
-
-        match ($filter) {
-            'unread'           => $query->where('n_status', 'unread'),
-            'reminder'         => $query->whereIn('n_type', Notification::REMINDERS),
-            'screening_result' => $query->whereIn('n_type', Notification::RESULTS),
-            'alert'            => $query->whereIn('n_type', Notification::ALERTS),
-            default            => null,
-        };
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('n_type', 'like', '%' . $search . '%')
-                  ->orWhere('n_message', 'like', '%' . $search . '%');
+        if ($search = trim((string) $request->query('q', ''))) {
+            $query->where(function ($sub) use ($search) {
+                $sub->where('n_message', 'like', "%{$search}%")
+                    ->orWhere('n_type', 'like', "%{$search}%");
             });
         }
+
+        if ($status = $request->query('status')) {
+            if (in_array($status, ['unread', 'read'], true)) {
+                $query->where('n_status', $status);
+            }
+        }
+
+        if ($type = $request->query('type')) {
+            $query->where('n_type', $type);
+        }
+
+        $period = $request->query('period', 'all');
+        $now = Carbon::now();
+
+        match ($period) {
+            'this_month'    => $query->whereBetween('n_date', [
+                $now->copy()->startOfMonth()->toDateString(),
+                $now->copy()->endOfMonth()->toDateString(),
+            ]),
+            'last_month'    => $query->whereBetween('n_date', [
+                $now->copy()->subMonthNoOverflow()->startOfMonth()->toDateString(),
+                $now->copy()->subMonthNoOverflow()->endOfMonth()->toDateString(),
+            ]),
+            'last_3_months' => $query->whereDate('n_date', '>=', $now->copy()->subMonths(3)->toDateString()),
+            'this_year'     => $query->whereYear('n_date', $now->year),
+            default         => null,
+        };
 
         $notifications = $query
             ->orderByDesc('n_date')
             ->orderByDesc('n_time')
-            ->orderByDesc('notification_id')
             ->paginate(10)
             ->withQueryString();
 
-        return view('notifications.index', compact('notifications', 'counts', 'filter', 'search', 'isAdmin'));
+        $unreadCount = $recipient->notifications()->where('n_status', 'unread')->count();
+
+        return view('notifications.index', compact('notifications', 'unreadCount', 'recipient'));
     }
 
-    public function read(Request $request, $id)
+    public function create()
     {
-        $recipient = $this->ensureRecipientForUser($request->user());
+        $recipients = NotificationRecipient::orderBy('r_name')->get();
 
-        $notification = Notification::where('recipient_id', $recipient->recipient_id)
-            ->where('notification_id', $id)
-            ->firstOrFail();
-
-        if ($notification->n_status === 'unread') {
-            $notification->update(['n_status' => 'read']);
-        }
-
-        return redirect()->route('notifications.show', $notification->notification_id);
+        return view('notifications.create', compact('recipients'));
     }
 
-    public function show(Request $request, $id)
+    public function store(StoreNotificationRequest $request)
     {
-        $user = $request->user();
-        $isAdmin = $user->is_admin;
+        $data = $request->validated();
+
+        Notification::create([
+            'recipient_id' => $data['recipient_id'],
+            'n_type'       => $data['n_type'],
+            'n_message'    => $data['n_message'],
+            'n_status'     => 'unread',
+            'n_date'       => now()->toDateString(),
+            'n_time'       => now()->toTimeString(),
+        ]);
+
+        return redirect()
+            ->route('notifications.index')
+            ->with('success', 'Notification sent successfully.');
+    }
+
+    public function show($id)
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
         $recipient = $this->ensureRecipientForUser($user);
 
-        $notification = Notification::where('recipient_id', $recipient->recipient_id)
-            ->where('notification_id', $id)
-            ->firstOrFail();
+        $notification = $recipient->notifications()->findOrFail($id);
 
         if ($notification->n_status === 'unread') {
             $notification->update(['n_status' => 'read']);
         }
 
-        $counts = $this->getCounts($recipient->recipient_id);
-
-        return view('notifications.show', compact('notification', 'counts', 'isAdmin'));
+        return view('notifications.show', compact('notification'));
     }
 
-    public function markAllRead(Request $request)
+    public function read($id)
     {
-        $recipient = $this->ensureRecipientForUser($request->user());
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $recipient = $this->ensureRecipientForUser($user);
 
-        Notification::where('recipient_id', $recipient->recipient_id)
+        $notification = $recipient->notifications()->findOrFail($id);
+        $notification->update(['n_status' => 'read']);
+
+        return back()->with('success', 'Notification marked as read.');
+    }
+
+    public function markAllRead()
+    {
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $recipient = $this->ensureRecipientForUser($user);
+
+        $recipient->notifications()
             ->where('n_status', 'unread')
             ->update(['n_status' => 'read']);
 
         return back()->with('success', 'All notifications marked as read.');
     }
 
-    public function destroy(Request $request, $id)
+    public function destroy($id)
     {
-        $recipient = $this->ensureRecipientForUser($request->user());
+        /** @var \App\Models\User $user */
+        $user = Auth::user();
+        $recipient = $this->ensureRecipientForUser($user);
 
-        $notification = Notification::where('recipient_id', $recipient->recipient_id)
-            ->where('notification_id', $id)
-            ->firstOrFail();
-
+        $notification = $recipient->notifications()->findOrFail($id);
         $notification->delete();
 
-        return redirect()->route('notifications.index')->with('success', 'Notification deleted.');
-    }
-
-    public function create(Request $request)
-    {
-        $user = $request->user();
-        $isAdmin = $user->is_admin;
-        abort_unless($isAdmin, 403);
-
-        $recipient = $this->ensureRecipientForUser($user);
-        $counts = $this->getCounts($recipient->recipient_id);
-
-        $assessments = ScreeningAssessment::with('child.parent.user')
-            ->whereIn('risk_level', ['Medium Risk', 'High Risk'])
-            ->orderByDesc('assessment_id')
-            ->get()
-            ->map(fn (ScreeningAssessment $a) => (object) [
-                'assessment_id' => $a->assessment_id,
-                'u_name'        => $a->child?->parent?->user?->u_name ?? 'Parent',
-                'username'      => $a->child?->parent?->username ?? '',
-                'c_name'        => $a->child?->c_name ?? 'Child',
-                'risk_level'    => $a->risk_level,
-            ]);
-
-        return view('notifications.create', compact('assessments', 'counts', 'isAdmin'));
-    }
-
-    public function store(StoreFollowUpNotificationRequest $request)
-    {
-        $data = $request->validated();
-
-        $assessment = ScreeningAssessment::with('child.parent.user')
-            ->findOrFail($data['assessment_id']);
-
-        $parentUser = $assessment->child?->parent?->user;
-        abort_unless($parentUser, 404);
-
-        $parentRecipient = $this->ensureRecipientForUser($parentUser);
-
-        Notification::create([
-            'assessment_id' => $assessment->assessment_id,
-            'recipient_id'  => $parentRecipient->recipient_id,
-            'n_date'        => now()->toDateString(),
-            'n_time'        => now()->toTimeString(),
-            'n_status'      => 'unread',
-            'n_type'        => 'Screening Follow-up Recommended',
-            'n_message'     => $data['message'],
-        ]);
-
-        return redirect()->route('notifications.index')->with('success', 'Follow-up notification sent to parent.');
+        return redirect()
+            ->route('notifications.index')
+            ->with('success', 'Notification deleted successfully.');
     }
 }

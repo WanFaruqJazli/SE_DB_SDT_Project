@@ -13,7 +13,11 @@
         ['label' => 'Medium Risk', 'value' => $stats['medium'], 'tone' => 'text-amber-600', 'bar' => 'bg-amber-500', 'testid' => 'stat-medium'],
         ['label' => 'High Risk', 'value' => $stats['high'], 'tone' => 'text-rose-600', 'bar' => 'bg-rose-600', 'testid' => 'stat-high'],
     ];
-    $range = array_filter(['start_date' => $start, 'end_date' => $end]);
+    $range = array_filter([
+        'period' => request('period'),
+        'start_date' => $start,
+        'end_date' => $end,
+    ]);
 @endphp
 
 @include('reports.partials.date_filter', ['action' => route('reports.dashboard')])
@@ -102,7 +106,7 @@
 </div>
 
 <section class="bg-white rounded-2xl border border-slate-200 shadow-sm mt-6">
-    <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-100">
         <div>
             <h2 class="font-semibold text-slate-800">Latest Completed Screenings</h2>
             <p class="text-xs text-slate-500">Most recent records in the selected period</p>
@@ -127,7 +131,7 @@
                     @foreach ($recent as $row)
                         <tr class="hover:bg-slate-50">
                             <td class="px-6 py-3 text-slate-500">#{{ $row->assessment_id }}</td>
-                            <td class="px-6 py-3"><a href="{{ route('reports.records.child', $row->child_id) }}" class="font-medium text-slate-800 hover:text-teal-primary">{{ $row->c_name }}</a></td>
+                            <td class="px-6 py-3"><a href="{{ route('reports.child.history', $row->child_id) }}" class="font-medium text-slate-800 hover:text-teal-primary">{{ $row->child?->c_name ?? '-' }}</a></td>
                             <td class="px-6 py-3">{{ \Carbon\Carbon::parse($row->date_completed)->format('d M Y') }}</td>
                             <td class="px-6 py-3 font-semibold">{{ $row->total_score }}/20</td>
                             <td class="px-6 py-3">@include('reports.partials.badges', ['type' => 'risk', 'value' => $row->risk_level])</td>

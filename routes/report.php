@@ -1,26 +1,23 @@
 <?php
 
-use App\Http\Controllers\ReferralFollowUpController;
-use App\Http\Controllers\ReportController;
-use App\Http\Middleware\EnsureUserRole;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ReferralFollowUpController;
 
-Route::middleware(['auth', EnsureUserRole::class.':ngo_admin'])
-    ->prefix('reports')
-    ->name('reports.')
-    ->group(function () {
-        Route::get('/', [ReportController::class, 'dashboard'])->name('dashboard');
+Route::middleware(['auth'])->prefix('reports')->name('reports.')->group(function () {
+    Route::get('/dashboard', [ReportController::class, 'dashboard'])->name('dashboard');
+    Route::get('/records', [ReportController::class, 'records'])->name('records');
+    Route::get('/high-risk', [ReportController::class, 'highRisk'])->name('high_risk');
+    Route::get('/child/{child}/history', [ReportController::class, 'childHistory'])->name('child.history');
 
-        Route::get('/high-risk', [ReportController::class, 'highRisk'])->name('high_risk');
-        Route::get('/high-risk/pdf', [ReportController::class, 'highRiskPdf'])->name('high_risk.pdf');
+    // Downloadable Reports (CSV & PDF)
+    Route::get('/export/csv', [ReportController::class, 'exportCsv'])->name('export.csv');
+    Route::get('/high-risk/pdf', [ReportController::class, 'exportHighRiskPdf'])->name('high_risk.pdf');
 
-        Route::get('/screening-records', [ReportController::class, 'records'])->name('records');
-        Route::get('/screening-records/child/{childId}', [ReportController::class, 'childHistory'])
-            ->whereNumber('childId')->name('records.child');
-
-        Route::get('/referrals', [ReferralFollowUpController::class, 'index'])->name('referrals.index');
-        Route::get('/referrals/{recommendationId}', [ReferralFollowUpController::class, 'show'])
-            ->whereNumber('recommendationId')->name('referrals.show');
-        Route::patch('/referrals/{recommendationId}/status', [ReferralFollowUpController::class, 'updateStatus'])
-            ->whereNumber('recommendationId')->name('referrals.update_status');
+    // Referral Follow-Up
+    Route::prefix('referrals')->name('referrals.')->group(function () {
+        Route::get('/', [ReferralFollowUpController::class, 'index'])->name('index');
+        Route::get('/{referral}', [ReferralFollowUpController::class, 'show'])->name('show');
+        Route::patch('/{referral}', [ReferralFollowUpController::class, 'update'])->name('update');
     });
+});

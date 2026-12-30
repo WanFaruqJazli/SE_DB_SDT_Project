@@ -53,7 +53,7 @@
                                 <div class="text-xs text-slate-500">{{ ucwords(str_replace('_', ' ', $row->assessment_status)) }}</div>
                             </td>
                             <td class="px-4 py-3">
-                                <a href="{{ route('reports.records.child', $row->child_id) }}" class="font-semibold text-slate-800 hover:text-teal-primary">{{ $row->c_name }}</a>
+                                <a href="{{ route('reports.child.history', $row->child_id) }}" class="font-semibold text-slate-800 hover:text-teal-primary">{{ $row->c_name }}</a>
                                 <div class="text-xs text-slate-500">ID {{ $row->child_id }} · DOB {{ \Carbon\Carbon::parse($row->date_of_birth)->format('d M Y') }}</div>
                             </td>
                             <td class="px-4 py-3">{{ $row->age }}<div class="text-xs text-slate-500">{{ $row->gender }}</div></td>

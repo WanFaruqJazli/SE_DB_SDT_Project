@@ -164,4 +164,4 @@ class AssessmentController extends Controller
 
         return view('screening.history', compact('records', 'filterRisk'));
     }
-}
+} 

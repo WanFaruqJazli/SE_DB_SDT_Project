@@ -1,38 +1,43 @@
-<div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-sm mb-5 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2 text-xs font-semibold">
-        @foreach (['all' => 'All', 'unread' => 'Unread', 'reminder' => 'Reminders', 'screening_result' => 'Results', 'alert' => 'Alerts'] as $key => $label)
-            <a href="{{ route('notifications.index', ['filter' => $key, 'q' => $search ?? '']) }}"
-               class="px-3.5 py-2 rounded-xl transition {{ ($filter ?? 'all') === $key ? 'bg-teal-primary text-white shadow-sm' : 'bg-ice/60 text-slate-700 hover:bg-ice' }}">
-                {{ $label }}
-            </a>
-        @endforeach
-    </div>
+<form method="GET" action="{{ route('notifications.index') }}" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm mb-5">
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+        <div class="md:col-span-2">
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Search Notifications</label>
+            <input type="text"
+                   name="q"
+                   value="{{ request('q') }}"
+                   placeholder="Search message or keyword..."
+                   class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:border-teal-primary">
+        </div>
 
-    <div class="flex items-center gap-2">
-        <form method="GET" action="{{ route('notifications.index') }}" class="flex items-center gap-2">
-            <input type="hidden" name="filter" value="{{ $filter ?? 'all' }}">
-            <input type="text" name="q" value="{{ $search ?? '' }}" placeholder="Search notifications..."
-                   class="border border-slate-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-teal-primary">
-            <button type="submit" class="px-3 py-1.5 rounded-xl bg-ice text-slate-700 text-xs font-semibold hover:bg-slate-200">
+        <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Status</label>
+            <select name="status" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <option value="">All Statuses</option>
+                <option value="unread" {{ request('status') === 'unread' ? 'selected' : '' }}>Unread</option>
+                <option value="read" {{ request('status') === 'read' ? 'selected' : '' }}>Read</option>
+            </select>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Time Period</label>
+            <select name="period" class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700">
+                <option value="all" {{ request('period', 'all') === 'all' ? 'selected' : '' }}>All Time</option>
+                <option value="this_month" {{ request('period') === 'this_month' ? 'selected' : '' }}>This Month</option>
+                <option value="last_month" {{ request('period') === 'last_month' ? 'selected' : '' }}>Last Month</option>
+                <option value="last_3_months" {{ request('period') === 'last_3_months' ? 'selected' : '' }}>Last 3 Months</option>
+                <option value="this_year" {{ request('period') === 'this_year' ? 'selected' : '' }}>This Year</option>
+            </select>
+        </div>
+
+        <div class="flex gap-2">
+            <button type="submit"
+                    class="flex-1 py-2 px-4 rounded-xl bg-teal-primary text-white text-sm font-semibold transition">
                 Search
             </button>
-        </form>
-
-        @if (($counts['unread'] ?? 0) > 0)
-            <form method="POST" action="{{ route('notifications.markAllRead') }}">
-                @csrf
-                @method('PATCH')
-                <button type="submit" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-teal-primary hover:bg-ice">
-                    Mark all read
-                </button>
-            </form>
-        @endif
-
-        @if ($isAdmin ?? false)
-            <a href="{{ route('notifications.create') }}"
-               class="px-3.5 py-1.5 rounded-xl bg-teal-primary text-white text-xs font-semibold shadow-sm">
-                + Send Follow-up
+            <a href="{{ route('notifications.index') }}"
+               class="py-2 px-3 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold transition">
+                Reset
             </a>
-        @endif
+        </div>
     </div>
-</div>
+</form>

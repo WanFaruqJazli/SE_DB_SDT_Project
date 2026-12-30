@@ -14,5 +14,12 @@ class Question extends Model
         'question_text',
         'question_order',
         'expected_answer',
+        'last_updated',
+        'updated_by',
+    ];
+
+    protected $casts = [
+        'question_order' => 'integer',
+        'last_updated' => 'datetime',
     ];
 }
